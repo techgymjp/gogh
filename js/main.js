@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { buildBedroom, scatter, setWallPose, PW, PH } from './bedroom.js';
 import { paintStarry, buildStarry, SW, SH } from './starry.js';
+import { sound } from './audio.js';
 
 THREE.ColorManagement.enabled = false;
 
@@ -22,23 +23,63 @@ let level = null;
 let frameAspect = PW / PH;
 
 /* ---------- 音 ---------- */
-let ac = null;
-function tone(freq, t0 = 0, dur = 0.5, type = 'sine', vol = 0.12) {
-  try {
-    ac ??= new (window.AudioContext || window.webkitAudioContext)();
-    const o = ac.createOscillator(), g = ac.createGain();
-    o.type = type; o.frequency.value = freq;
-    const t = ac.currentTime + t0;
-    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(g).connect(ac.destination); o.start(t); o.stop(t + dur + 0.05);
-  } catch { /* 音が出せない環境 */ }
-}
-const sfx = {
-  pick: () => tone(660, 0, 0.12, 'triangle', 0.06),
-  rot: () => tone(520, 0, 0.08, 'triangle', 0.05),
-  snap: () => { tone(784, 0, 0.5); tone(1175, 0.08, 0.6); },
-  win: () => [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, i * 0.12, 1.2, 'sine', 0.1)),
+const sfx = new Proxy({}, { get: (_, k) => () => sound.sfx(k) });
+const unlockAudio = () => sound.unlock();
+addEventListener('pointerdown', unlockAudio, { capture: true });
+addEventListener('keydown', unlockAudio, { capture: true });
+function renderMute() { const b = $('btn-mute'); b.textContent = sound.muted ? '♪ 消音中' : '♪ 音あり'; b.classList.toggle('off', sound.muted); }
+$('btn-mute').onclick = () => { sound.unlock(); sound.setMuted(!sound.muted); renderMute(); };
+renderMute();
+
+/* ---------- カンニング：本物の絵を3秒だけ ---------- */
+const REAL = {
+  bedroom: {
+    cap: 'フィンセント・ファン・ゴッホ《寝室》1889年　油彩・カンヴァス　73.6 × 92.3 cm　シカゴ美術館',
+    async urls() {
+      const out = [];
+      try {
+        const r = await fetch('https://api.artic.edu/api/v1/artworks/28560?fields=image_id');
+        const j = await r.json();
+        if (j?.data?.image_id) out.push(`https://www.artic.edu/iiif/2/${j.data.image_id}/full/843,/0/default.jpg`);
+      } catch { /* 次の候補へ */ }
+      out.push('https://commons.wikimedia.org/wiki/Special:FilePath/Vincent_van_Gogh_-_The_Bedroom_-_Google_Art_Project.jpg?width=1280');
+      return out;
+    },
+  },
+  starry: {
+    cap: 'フィンセント・ファン・ゴッホ《星月夜》1889年　油彩・カンヴァス　73.7 × 92.1 cm　ニューヨーク近代美術館',
+    async urls() { return ['https://commons.wikimedia.org/wiki/Special:FilePath/Van_Gogh_-_Starry_Night_-_Google_Art_Project.jpg?width=1280']; },
+  },
 };
+const realCache = {};
+function loadReal(name) {
+  realCache[name] ??= (async () => {
+    for (const url of await REAL[name].urls()) {
+      const ok = await new Promise((res) => { const im = new Image(); im.referrerPolicy = 'no-referrer'; im.onload = () => res(true); im.onerror = () => res(false); im.src = url; });
+      if (ok) return url;
+    }
+    delete realCache[name];
+    return null;
+  })();
+  return realCache[name];
+}
+let cheats = 0, cheatTimer = null;
+async function cheat() {
+  if (!level || cheatTimer) return;
+  const name = level.name;
+  toast('本物を取り寄せています…', 1200);
+  const url = await loadReal(name);
+  if (!url) { toast('本物の画像を読み込めませんでした（ネットワークを確認してください）', 3200); return; }
+  if (!level || level.name !== name) return;
+  cheats++;
+  $('cheat-img').src = url;
+  $('cheat-cap').textContent = REAL[name].cap;
+  const bar = $('cheat-bar'); bar.style.transition = 'none'; bar.style.width = '100%';
+  $('cheat').classList.remove('hidden');
+  requestAnimationFrame(() => requestAnimationFrame(() => { bar.style.transition = 'width 3s linear'; bar.style.width = '0%'; }));
+  sfx.eye();
+  cheatTimer = setTimeout(() => { $('cheat').classList.add('hidden'); cheatTimer = null; sfx.back(); }, 3000);
+}
 
 /* ---------- 共通UI ---------- */
 let toastTimer;
@@ -47,7 +88,10 @@ function toast(msg, ms = 2200) {
   clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), ms);
 }
 function showLoading(on, text = '') { $('loading').classList.toggle('hidden', !on); $('load-text').textContent = text; }
-function setLoad(f, sub = '') { $('load-bar').style.width = `${Math.round(f * 100)}%`; $('load-sub').textContent = sub; }
+let lastBrush = 0;
+function setLoad(f, sub = '') {
+  if (performance.now() - lastBrush > 140) { lastBrush = performance.now(); sound.sfx('brush'); }
+  $('load-bar').style.width = `${Math.round(f * 100)}%`; $('load-sub').textContent = sub; }
 
 /** 額縁の大きさと、その額縁に絵がぴったり収まる視野角 */
 function frameFov(painterFov) {
@@ -170,7 +214,7 @@ function bedroomLevel(data) {
   function angleDiff(a, b) { let d = (a - b) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return Math.abs(d); }
 
   function check(p) {
-    if (p.locked) return;
+    if (p.locked) return true;
     const g = p.group;
     let ok = false, near = false;
     if (p.type === 'floor') {
@@ -195,7 +239,9 @@ function bedroomLevel(data) {
       if (!left) setTimeout(win, 900);
     } else if (near && p.type === 'floor') {
       toast('場所はこのあたり…でも向きが違うようだ');
+      sfx.near();
     }
+    return ok;
   }
 
   function rotateSel(dir) {
@@ -214,6 +260,7 @@ function bedroomLevel(data) {
     freePose.pos.copy(view.position); freePose.target.copy(controls.target);
     const e = eyePose();
     flyTo(e.pos, e.quat, e.fov, 1.6, () => {});
+    sfx.eye();
     setTimeout(() => showFrame(true), 900);
     $('btn-eye').textContent = '自由視点へ';
     toast('画家の目：ここからだけ、絵が正しく見える。このままでも家具を動かせます', 3200);
@@ -223,6 +270,7 @@ function bedroomLevel(data) {
     eyeMode = false;
     showFrame(false);
     const m = new THREE.Matrix4().lookAt(freePose.pos, freePose.target, new THREE.Vector3(0, 1, 0));
+    sfx.back();
     flyTo(freePose.pos, new THREE.Quaternion().setFromRotationMatrix(m), 55, 1.2, () => { controls.enabled = true; controls.target.copy(freePose.target); controls.update(); });
     $('btn-eye').textContent = '画家の目';
   }
@@ -249,6 +297,7 @@ function bedroomLevel(data) {
     ghost.userData.t = 0; ghost.userData.mat = mat;
     scene.add(ghost);
     select(p);
+    sfx.hint();
     toast(`ヒント：「${p.name}」の本来の場所が光っています`);
   }
 
@@ -262,7 +311,7 @@ function bedroomLevel(data) {
       showFrame(true);
       const sec = Math.round((performance.now() - startTime) / 1000);
       $('win-title').textContent = '完成 ― アルルの寝室';
-      $('win-text').textContent = `${Math.floor(sec / 60)}分${sec % 60}秒・操作 ${moves} 回・ヒント ${hints} 回。部屋のすべてが、画家の目から見た一枚の絵に戻りました。`;
+      $('win-text').textContent = `${Math.floor(sec / 60)}分${sec % 60}秒・操作 ${moves} 回・ヒント ${hints} 回・カンニング ${cheats} 回。部屋のすべてが、画家の目から見た一枚の絵に戻りました。`;
       $('win').classList.remove('hidden');
     });
   }
@@ -328,7 +377,7 @@ function bedroomLevel(data) {
       drag = null;
       canvas.style.cursor = '';
       if (!eyeMode) controls.enabled = true;
-      if (moved) { moves++; check(p); }
+      if (moved) { moves++; if (!check(p)) sfx[p.type === 'floor' ? 'drop' : 'hang'](); }
     },
     key(e) {
       if (e.key === 'q' || e.key === 'Q') rotateSel(1);
@@ -407,14 +456,14 @@ function starryLevel(painted) {
 
   function win() {
     won = true;
-    sfx.win();
+    sfx.winNight();
     const quat = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(S.eye, new THREE.Vector3(), new THREE.Vector3(0, 1, 0)));
     flyTo(S.eye, quat, frameFov(S.cam.fov), 1.6, () => {
       showFrame(true);
       S.glow.value = 1;
       const sec = Math.round((performance.now() - t0) / 1000);
       $('win-title').textContent = '完成 ― 星月夜';
-      $('win-text').textContent = `${Math.floor(sec / 60)}分${sec % 60}秒・ヒント ${hints} 回。奥行き 13〜50 の間に散らばった破片が、この一点でだけ一枚の夜空になります。`;
+      $('win-text').textContent = `${Math.floor(sec / 60)}分${sec % 60}秒・ヒント ${hints} 回・カンニング ${cheats} 回。奥行き 13〜50 の間に散らばった破片が、この一点でだけ一枚の夜空になります。`;
       $('win').classList.remove('hidden');
     });
   }
@@ -429,6 +478,7 @@ function starryLevel(painted) {
       orb.position.copy(S.eye).multiplyScalar(hints > 1 ? 1 : 1.9);
       orb.userData.t = 0;
       scene.add(orb);
+      sfx.hint();
       toast(hints > 1 ? '光の点に立てば、絵が揃う' : '光の方向のどこかに、画家は立っていた');
     },
     hint() {
@@ -449,6 +499,7 @@ function starryLevel(painted) {
       best = Math.max(best, score);
       $('meter-bar').style.width = `${(score * 100).toFixed(1)}%`;
       $('meter-val').textContent = `${Math.round(score * 100)}%`;
+      sound.proximity(score);
       if (d < 1.3 && !tween) win();
     },
     exit() { showFrame(false); scene.remove(S.root); S.root.traverse((m) => m.geometry?.dispose()); $('meter').classList.add('hidden'); },
@@ -461,6 +512,9 @@ async function start(name) {
   level = null;
   $('win').classList.add('hidden');
   $('menu').classList.add('hidden');
+  cheats = 0;
+  loadReal(name);
+  sound.play(name === 'starry' ? 'night' : 'day');
   try {
     if (name === 'bedroom') level = bedroomLevel(await loadBedroom());
     else level = starryLevel(await loadStarry());
@@ -476,9 +530,13 @@ function toMenu() {
   scene = new THREE.Scene();
   $('hud').classList.add('hidden'); $('win').classList.add('hidden');
   $('menu').classList.remove('hidden');
+  sound.play('menu');
 }
 
-document.querySelectorAll('.card').forEach((c) => c.addEventListener('click', () => start(c.dataset.level)));
+document.querySelectorAll('.card').forEach((c) => c.addEventListener('click', () => { sound.unlock(); sound.sfx('click'); start(c.dataset.level); }));
+document.querySelectorAll('.btn').forEach((b) => b.addEventListener('click', () => sound.sfx('click')));
+sound.want = 'menu';
+$('btn-cheat').onclick = cheat;
 $('btn-menu').onclick = toMenu;
 $('btn-eye').onclick = () => level?.eye?.();
 $('btn-hint').onclick = () => level?.hint?.();

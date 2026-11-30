@@ -1,14 +1,15 @@
 // レベル1：アルルの寝室 ― 絵の遠近法から部屋を3Dに起こし、散らばった家具を「絵の通り」に戻す
+// 構図・配色はシカゴ美術館所蔵の第2版（1889年、73.6 × 92.3 cm）を参考にしている
 import * as THREE from 'three';
 import { guideMat, renderGuide, paintLayer, bakeProjection, canvasTexture, setGuideLight, hex, rng } from './painter.js';
 
-export const PW = 1440, PH = 1152; // 絵の解像度（約 72×90cm の比率）
-const ROOM = { x0: -1.75, x1: 1.75, z0: -3.7, z1: 0.9, h: 2.9 };
+export const PW = 1500, PH = 1196; // 実物 73.6 × 92.3 cm の比率（1 : 1.254）
+const ROOM = { x0: -1.75, x1: 1.75, z0: -3.4, z1: 0.9, h: 2.9 };
 
 export function makePainterCam() {
-  const cam = new THREE.PerspectiveCamera(66, PW / PH, 0.05, 60);
-  cam.position.set(0.05, 1.72, 0.55);
-  cam.lookAt(-0.1, 0.8, -3.7);
+  const cam = new THREE.PerspectiveCamera(64, PW / PH, 0.05, 60);
+  cam.position.set(-0.22, 1.95, 0.55);
+  cam.lookAt(0.08, 0.72, -3.4);
   cam.updateMatrixWorld();
   return cam;
 }
@@ -24,164 +25,214 @@ function cyl(rt, rb, h, color, region, x = 0, y = 0, z = 0, seg = 14) {
   m.position.set(x, y, z);
   return m;
 }
-function plane(w, h, color, region) {
-  return new THREE.Mesh(new THREE.PlaneGeometry(w, h, 1, 1), guideMat(color, region));
+function plane(w, h, color, region, map = null) {
+  return new THREE.Mesh(new THREE.PlaneGeometry(w, h, 1, 1), guideMat(color, region, map));
+}
+function tex(c) { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.NoColorSpace; return t; }
+function cnv(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; }
+
+/** 上辺がアーチになった板（ベッドの頭板・足板）。UVは板全体で 0..1 */
+function archBoard(W, hSide, hMid, t, color, region, map) {
+  const s = new THREE.Shape();
+  s.moveTo(-W / 2, 0); s.lineTo(W / 2, 0); s.lineTo(W / 2, hSide);
+  s.quadraticCurveTo(0, 2 * hMid - hSide, -W / 2, hSide); s.closePath();
+  const g = new THREE.ExtrudeGeometry(s, { depth: t, bevelEnabled: false, curveSegments: 16 });
+  g.translate(0, 0, -t / 2);
+  const uv = g.attributes.uv, p = g.attributes.position;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, (p.getX(i) + W / 2) / W, p.getY(i) / hMid);
+  return new THREE.Mesh(g, guideMat(color, region, map));
+}
+
+/* ---------- 下絵の模様 ---------- */
+function plankTexture(cols, seam, n) {
+  const [c, x] = cnv(256, 64);
+  const R = rng(9);
+  for (let i = 0; i < n; i++) {
+    x.fillStyle = cols[(R() * cols.length) | 0];
+    x.fillRect((i / n) * 256, 0, 256 / n + 1, 64);
+    x.fillStyle = seam; x.fillRect((i / n) * 256, 0, 3, 64);
+  }
+  return tex(c);
+}
+
+function floorTexture() {
+  // 床：藤色〜桃色の板に、ミントグリーンの継ぎはぎ。板は奥へ向かう
+  const [c, x] = cnv(512, 512);
+  const R = rng(42);
+  const pal = [['#b39a9e', 0.32], ['#86caa6', 0.3], ['#c7a5a2', 0.14], ['#a6ae9c', 0.1], ['#d6c2bc', 0.08], ['#6fbf98', 0.06]];
+  const pick = () => { let r = R(); for (const [col, w] of pal) { if ((r -= w) < 0) return col; } return pal[0][0]; };
+  const n = 22, bw = 512 / n;
+  for (let i = 0; i < n; i++) {
+    let v = -R() * 80;
+    while (v < 512) {
+      const len = 18 + R() * 70;
+      x.fillStyle = pick(); x.fillRect(i * bw, v, bw + 1, len);
+      x.fillStyle = '#7d6a7a'; x.fillRect(i * bw, v, bw, 2);
+      v += len;
+    }
+    x.fillStyle = '#7d6a7a'; x.fillRect(i * bw, 0, 2, 512);
+  }
+  return tex(c);
 }
 
 /* ---------- 額の中身（小さな絵） ---------- */
 function miniCanvas(kind) {
-  const c = document.createElement('canvas');
-  c.width = 128; c.height = 160;
-  const x = c.getContext('2d');
-  if (kind === 'portrait1') { // 詩人（緑の背景、星空の帽子のない男）
-    x.fillStyle = '#2f5d8a'; x.fillRect(0, 0, 128, 160);
-    x.fillStyle = '#e9c45a'; for (let i = 0; i < 14; i++) { x.beginPath(); x.arc(Math.random() * 128, Math.random() * 80, 3, 0, 7); x.fill(); }
-    x.fillStyle = '#d9a05a'; x.beginPath(); x.ellipse(64, 70, 26, 34, 0, 0, 7); x.fill();
-    x.fillStyle = '#c96f2e'; x.beginPath(); x.ellipse(64, 92, 22, 14, 0, 0, 7); x.fill();
-    x.fillStyle = '#e0b04a'; x.fillRect(22, 112, 84, 48);
-  } else if (kind === 'portrait2') { // 軍人（赤い帽子）
-    x.fillStyle = '#3f7a3a'; x.fillRect(0, 0, 128, 160);
-    x.fillStyle = '#c8402e'; x.fillRect(38, 22, 52, 24);
-    x.fillStyle = '#e2a868'; x.beginPath(); x.ellipse(64, 72, 24, 30, 0, 0, 7); x.fill();
-    x.fillStyle = '#5a3a24'; x.fillRect(46, 84, 36, 10);
-    x.fillStyle = '#2c3d6a'; x.fillRect(20, 108, 88, 52);
+  const [c, x] = cnv(128, 160);
+  if (kind === 'portrait1') { // 自画像
+    x.fillStyle = '#7a9fb8'; x.fillRect(0, 0, 128, 160);
+    x.fillStyle = '#e0b080'; x.beginPath(); x.ellipse(64, 66, 26, 34, 0, 0, 7); x.fill();
+    x.fillStyle = '#c86a2a'; x.beginPath(); x.ellipse(64, 92, 22, 16, 0, 0, 7); x.fill();
+    x.fillStyle = '#c86a2a'; x.fillRect(40, 30, 48, 10);
+    x.fillStyle = '#4a5a8a'; x.fillRect(18, 112, 92, 48);
+  } else if (kind === 'portrait2') { // 女性の肖像（明るい背景）
+    x.fillStyle = '#e8d8a8'; x.fillRect(0, 0, 128, 160);
+    x.fillStyle = '#e8c0a0'; x.beginPath(); x.ellipse(64, 70, 24, 30, 0, 0, 7); x.fill();
+    x.fillStyle = '#d89850'; x.beginPath(); x.ellipse(64, 46, 30, 16, 0, 0, 7); x.fill();
+    x.fillStyle = '#f0e4d0'; x.fillRect(22, 104, 84, 56);
   } else if (kind === 'landscape') {
-    x.fillStyle = '#8fc0e0'; x.fillRect(0, 0, 128, 70);
-    x.fillStyle = '#e9cd4a'; x.fillRect(0, 70, 128, 50);
-    x.fillStyle = '#5b9a3e'; x.fillRect(0, 120, 128, 40);
-    x.fillStyle = '#3f6e2e'; x.beginPath(); x.ellipse(40, 72, 18, 26, 0, 0, 7); x.fill();
+    x.fillStyle = '#d8d0c0'; x.fillRect(0, 0, 128, 160);
+    x.fillStyle = '#b8c8a0'; x.fillRect(0, 80, 128, 80);
+    x.fillStyle = '#6a9a48'; x.beginPath(); x.ellipse(70, 78, 26, 20, 0, 0, 7); x.fill();
+    x.fillStyle = '#c8a890'; x.fillRect(0, 120, 128, 40);
   } else if (kind === 'mirror') {
-    x.fillStyle = '#c9d6c2'; x.fillRect(0, 0, 128, 160);
-    x.fillStyle = '#eef3e2'; x.save(); x.translate(64, 80); x.rotate(-0.5); x.fillRect(-12, -90, 18, 180); x.restore();
-    x.fillStyle = '#9fb3a8'; x.fillRect(0, 120, 128, 40);
-  } else if (kind === 'print') { // 浮世絵風
-    x.fillStyle = '#efe2b8'; x.fillRect(0, 0, 128, 160);
-    x.fillStyle = '#c63b2a'; x.beginPath(); x.arc(84, 40, 18, 0, 7); x.fill();
-    x.fillStyle = '#2b4a7a'; x.beginPath(); x.moveTo(0, 160); x.quadraticCurveTo(60, 60, 128, 130); x.lineTo(128, 160); x.fill();
+    x.fillStyle = '#f2f2ea'; x.fillRect(0, 0, 128, 160);
+    x.fillStyle = '#c0d0d8'; x.save(); x.translate(64, 80); x.rotate(-0.4); x.fillRect(-8, -90, 14, 180); x.restore();
+  } else if (kind === 'print') { // 淡い素描
+    x.fillStyle = '#f0eaa8'; x.fillRect(0, 0, 128, 160);
+    x.strokeStyle = '#a8a070'; x.lineWidth = 4;
+    for (let i = 0; i < 5; i++) { x.beginPath(); x.moveTo(20, 50 + i * 18); x.lineTo(108, 46 + i * 20); x.stroke(); }
   }
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.NoColorSpace;
-  return t;
+  return tex(c);
 }
 
 /* ---------- 家具 ---------- */
-const YELLOW = 0xd8a63e, YELLOW2 = 0xc9932f;
+const WOOD = 0xdc9a30, WOOD2 = 0xc98a28, CHAIR = 0xe8b838, CHAIR2 = 0xd8a42e;
+const PLANKS = () => plankTexture(['#dc9c34', '#d08e2a', '#e4a640', '#d69630'], '#8a5418', 6);
 
 function makeBed() {
   const g = new THREE.Group();
-  const W = 1.35, L = 2.1;
-  for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) g.add(box(0.08, 0.3, 0.08, YELLOW2, 20, sx * (W / 2 - 0.04), 0.15, sz * (L / 2 - 0.04)));
-  g.add(box(0.06, 0.24, L - 0.1, YELLOW, 21, -W / 2 + 0.03, 0.34, 0));
-  g.add(box(0.06, 0.24, L - 0.1, YELLOW, 21, W / 2 - 0.03, 0.34, 0));
-  g.add(box(W, 1.28, 0.09, YELLOW, 22, 0, 0.64, -L / 2 + 0.045)); // 頭板
-  g.add(box(W, 0.74, 0.09, YELLOW, 23, 0, 0.37, L / 2 - 0.045)); // 足板
-  g.add(box(W - 0.12, 0.2, L - 0.2, 0xe8e3b2, 24, 0, 0.53, 0)); // マットレス
-  g.add(box(W - 0.06, 0.14, 0.62, 0xece6a2, 25, 0, 0.66, -0.62)); // シーツ
-  g.add(box(0.5, 0.15, 0.34, 0xf2eaa0, 26, -0.29, 0.78, -0.78)); // 枕
-  g.add(box(0.5, 0.15, 0.34, 0xf2eaa0, 27, 0.29, 0.78, -0.78));
-  g.add(box(W - 0.02, 0.13, 1.34, 0xcc3a2a, 28, 0, 0.68, 0.3)); // 赤い掛け布
-  g.add(box(0.02, 0.36, 1.34, 0xb93224, 29, -W / 2 + 0.01, 0.5, 0.3));
-  g.add(box(0.02, 0.36, 1.34, 0xb93224, 29, W / 2 - 0.01, 0.5, 0.3));
+  const W = 1.35, L = 2.0;
+  const map = PLANKS();
+  // 四隅の柱
+  for (const sx of [-1, 1]) {
+    g.add(box(0.1, 1.42, 0.1, WOOD2, 20, sx * (W / 2 - 0.05), 0.71, -L / 2 + 0.05));
+    g.add(box(0.1, 1.0, 0.1, WOOD2, 20, sx * (W / 2 - 0.05), 0.5, L / 2 - 0.05));
+  }
+  const head = archBoard(W - 0.1, 1.18, 1.38, 0.07, WOOD, 22, map); head.position.z = -L / 2 + 0.05; g.add(head);
+  const foot = archBoard(W - 0.1, 0.86, 1.0, 0.07, WOOD, 23, map); foot.position.z = L / 2 - 0.05; g.add(foot);
+  g.add(box(0.06, 0.26, L - 0.1, WOOD, 21, -W / 2 + 0.03, 0.42, 0));
+  g.add(box(0.06, 0.26, L - 0.1, WOOD, 21, W / 2 - 0.03, 0.42, 0));
+  g.add(box(W - 0.1, 0.18, L - 0.2, 0xf2ecb8, 24, 0, 0.6, 0)); // マットレス
+  g.add(box(W - 0.04, 0.12, 1.0, 0xf4f0c4, 25, 0, 0.72, -0.4)); // シーツ
+  g.add(box(0.52, 0.16, 0.32, 0xf6f2c8, 26, -0.3, 0.86, -0.78)); // 枕
+  g.add(box(0.52, 0.16, 0.32, 0xf6f2c8, 27, 0.3, 0.86, -0.78));
+  g.add(box(W - 0.02, 0.14, 0.95, 0xd8361e, 28, 0, 0.74, 0.45)); // 赤い掛け布
+  g.add(box(0.02, 0.32, 0.95, 0xc42e1a, 29, -W / 2 + 0.01, 0.6, 0.45));
   return g;
 }
 
-function makeChair(seatCol = 0xc39a3a) {
+function makeChair() {
   const g = new THREE.Group();
-  const w = 0.44, d = 0.42;
-  for (const [sx, sz] of [[-1, 1], [1, 1]]) g.add(cyl(0.022, 0.022, 0.46, YELLOW, 30, sx * w / 2, 0.23, sz * d / 2, 8));
-  for (const sx of [-1, 1]) g.add(cyl(0.022, 0.022, 0.98, YELLOW, 31, sx * w / 2, 0.49, -d / 2, 8));
-  g.add(box(w + 0.03, 0.05, d + 0.03, seatCol, 32, 0, 0.47, 0)); // 藁座
-  g.add(box(w, 0.06, 0.03, YELLOW2, 33, 0, 0.88, -d / 2));
-  g.add(box(w, 0.05, 0.03, YELLOW2, 34, 0, 0.72, -d / 2));
-  g.add(box(w, 0.025, 0.025, YELLOW2, 35, 0, 0.16, d / 2));
-  g.add(box(0.025, 0.025, d, YELLOW2, 35, -w / 2, 0.16, 0));
-  g.add(box(0.025, 0.025, d, YELLOW2, 35, w / 2, 0.16, 0));
+  const w = 0.46, d = 0.44;
+  for (const sx of [-1, 1]) {
+    g.add(cyl(0.024, 0.024, 0.48, CHAIR, 30, sx * w / 2, 0.24, d / 2, 8));
+    g.add(cyl(0.024, 0.024, 1.0, CHAIR, 31, sx * w / 2, 0.5, -d / 2, 8));
+  }
+  g.add(box(w + 0.05, 0.07, d + 0.05, 0xc8b440, 32, 0, 0.49, 0)); // 藁座
+  for (const [y, i] of [[0.94, 33], [0.8, 34], [0.66, 33]]) g.add(box(w, 0.06, 0.03, CHAIR2, i, 0, y, -d / 2));
+  g.add(box(w, 0.03, 0.03, CHAIR2, 35, 0, 0.18, d / 2));
+  g.add(box(w, 0.03, 0.03, CHAIR2, 35, 0, 0.3, -d / 2));
+  g.add(box(0.03, 0.03, d, CHAIR2, 35, -w / 2, 0.2, 0));
+  g.add(box(0.03, 0.03, d, CHAIR2, 35, w / 2, 0.2, 0));
   return g;
 }
 
 function makeTable() {
   const g = new THREE.Group();
-  const w = 0.62, d = 0.5;
-  g.add(box(w, 0.04, d, 0xcfa44c, 40, 0, 0.72, 0));
-  for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) g.add(box(0.04, 0.7, 0.04, 0xb88c38, 41, sx * (w / 2 - 0.04), 0.35, sz * (d / 2 - 0.04)));
-  const prof = [[0, 0], [0.06, 0], [0.08, 0.06], [0.07, 0.14], [0.045, 0.2], [0.05, 0.24], [0.0, 0.24]].map(([a, b]) => new THREE.Vector2(a, b));
-  const jug = new THREE.Mesh(new THREE.LatheGeometry(prof, 14), guideMat(0x3b62a8, 42));
-  jug.position.set(-0.08, 0.74, 0.02); g.add(jug);
-  g.add(cyl(0.16, 0.1, 0.07, 0x7f9bd0, 43, 0.12, 0.775, -0.04));
-  g.add(cyl(0.025, 0.03, 0.16, 0x4f8a3a, 44, 0.24, 0.82, 0.16, 8));
-  g.add(cyl(0.02, 0.025, 0.12, 0xd8b84a, 45, 0.18, 0.8, 0.19, 8));
-  g.add(box(0.1, 0.03, 0.06, 0xe9e2c8, 46, -0.22, 0.755, 0.15));
+  const w = 0.7, d = 0.52, col = 0xc8783a;
+  g.add(box(w, 0.05, d, 0xd08440, 40, 0, 0.74, 0));
+  g.add(box(w - 0.08, 0.12, 0.02, 0xb86a30, 47, 0, 0.65, d / 2 - 0.03)); // 引き出し
+  g.add(cyl(0.012, 0.012, 0.03, 0x5a3a20, 48, 0, 0.65, d / 2 - 0.01, 6));
+  g.children.at(-1).rotation.x = Math.PI / 2;
+  for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) g.add(box(0.045, 0.72, 0.045, col, 41, sx * (w / 2 - 0.04), 0.36, sz * (d / 2 - 0.04)));
+  const prof = [[0, 0], [0.06, 0], [0.08, 0.06], [0.07, 0.15], [0.045, 0.21], [0.055, 0.25], [0.0, 0.25]].map(([a, b]) => new THREE.Vector2(a, b));
+  const jug = new THREE.Mesh(new THREE.LatheGeometry(prof, 14), guideMat(0xa8c4dc, 42));
+  jug.position.set(-0.2, 0.765, -0.06); g.add(jug);
+  g.add(cyl(0.17, 0.11, 0.08, 0xbcd0e4, 43, 0.02, 0.805, 0.0));
+  g.add(cyl(0.05, 0.05, 0.12, 0xa0bcd8, 42, 0.02, 0.86, 0.0)); // 水差し（小）
+  g.add(cyl(0.02, 0.026, 0.17, 0x8ab0a0, 44, 0.22, 0.85, -0.12, 8));
+  g.add(cyl(0.018, 0.022, 0.13, 0xd0c080, 45, 0.27, 0.83, -0.06, 8));
+  g.add(box(0.14, 0.04, 0.08, 0xd8c8a0, 46, 0.2, 0.785, 0.14)); // ブラシ
   return g;
 }
 
-function makeFrame(w, h, kind, frameCol, region) {
+function makeFrame(w, h, kind, frameCol, region, tilt = 0) {
   const g = new THREE.Group();
-  const t = 0.04;
-  g.add(box(w, t, 0.03, frameCol, region, 0, h / 2 - t / 2, 0.015));
-  g.add(box(w, t, 0.03, frameCol, region, 0, -h / 2 + t / 2, 0.015));
-  g.add(box(t, h, 0.03, frameCol, region, -w / 2 + t / 2, 0, 0.015));
-  g.add(box(t, h, 0.03, frameCol, region, w / 2 - t / 2, 0, 0.015));
-  g.add(box(w - 2 * t, h - 2 * t, 0.01, 0xffffff, region + 1, 0, 0, 0.008, miniCanvas(kind)));
+  const inner = new THREE.Group(); inner.rotation.z = tilt; g.add(inner);
+  const t = 0.045;
+  inner.add(box(w, t, 0.03, frameCol, region, 0, h / 2 - t / 2, 0.015));
+  inner.add(box(w, t, 0.03, frameCol, region, 0, -h / 2 + t / 2, 0.015));
+  inner.add(box(t, h, 0.03, frameCol, region, -w / 2 + t / 2, 0, 0.015));
+  inner.add(box(t, h, 0.03, frameCol, region, w / 2 - t / 2, 0, 0.015));
+  inner.add(box(w - 2 * t, h - 2 * t, 0.01, 0xffffff, region + 1, 0, 0, 0.008, miniCanvas(kind)));
   return g;
 }
 
 /* ---------- 部屋（動かない層） ---------- */
-function plankTexture() {
-  // 奥へ向かう床板：板ごとに赤茶〜緑がかった色、暗い目地
-  const c = document.createElement('canvas'); c.width = 512; c.height = 64;
-  const x = c.getContext('2d');
-  const R = rng(42), cols = ['#c98c60', '#b87c58', '#d09a6a', '#a98a5a', '#c48058'];
-  const n = 19;
-  for (let i = 0; i < n; i++) {
-    x.fillStyle = cols[(R() * cols.length) | 0];
-    x.fillRect((i / n) * 512, 0, 512 / n, 64);
-    x.fillStyle = '#6a4a3a'; x.fillRect((i / n) * 512, 0, 2, 64);
-  }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.NoColorSpace;
-  return t;
-}
-
 function makeShell() {
   const g = new THREE.Group();
   const { x0, x1, z0, z1, h } = ROOM;
   const W = x1 - x0, D = z1 - z0;
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, D), guideMat(0xc48a5e, 1, plankTexture())); floor.rotation.x = -Math.PI / 2; floor.position.set(0, 0, (z0 + z1) / 2); g.add(floor);
-  const ceil = plane(W, D, 0xc9cfe0, 2); ceil.rotation.x = Math.PI / 2; ceil.position.set(0, h, (z0 + z1) / 2); g.add(ceil);
-  const back = plane(W, h, 0x9aa5d8, 3); back.position.set(0, h / 2, z0); back.userData.wall = 'back'; g.add(back);
-  const left = plane(D, h, 0x95a2d4, 4); left.rotation.y = Math.PI / 2; left.position.set(x0, h / 2, (z0 + z1) / 2); left.userData.wall = 'left'; g.add(left);
-  const right = plane(D, h, 0xa3acdc, 5); right.rotation.y = -Math.PI / 2; right.position.set(x1, h / 2, (z0 + z1) / 2); right.userData.wall = 'right'; g.add(right);
-  // 窓（奥の壁・左寄り）
-  const wx = -0.78, wy = 1.72, ww = 0.82, wh = 1.1;
+  const floor = plane(W, D, 0xb8a0a0, 1, floorTexture()); floor.rotation.x = -Math.PI / 2; floor.position.set(0, 0, (z0 + z1) / 2); g.add(floor);
+  const ceil = plane(W, D, 0xb4b8e6, 2); ceil.rotation.x = Math.PI / 2; ceil.position.set(0, h, (z0 + z1) / 2); g.add(ceil);
+  const back = plane(W, h, 0x8e94e2, 3); back.position.set(0, h / 2, z0); back.userData.wall = 'back'; g.add(back);
+  const left = plane(D, h, 0x8a90dc, 4); left.rotation.y = Math.PI / 2; left.position.set(x0, h / 2, (z0 + z1) / 2); left.userData.wall = 'left'; g.add(left);
+  const right = plane(D, h, 0x979ee6, 5); right.rotation.y = -Math.PI / 2; right.position.set(x1, h / 2, (z0 + z1) / 2); right.userData.wall = 'right'; g.add(right);
+
+  // 窓：内開きの両開き窓。濃い緑の枠に黄緑のガラス
+  const wx = -0.55, wy = 1.78, ww = 0.74, wh = 1.08;
   const win = new THREE.Group(); win.position.set(wx, wy, z0);
-  win.add(box(ww + 0.1, wh + 0.1, 0.02, 0x6d9a4c, 6, 0, 0, 0.01));
-  win.add(box(ww - 0.06, wh - 0.06, 0.02, 0xd3dd9c, 7, 0, 0, 0.025));
-  win.add(box(0.04, wh, 0.05, 0x5a8a40, 6, 0, 0, 0.04));
-  win.add(box(ww, 0.04, 0.05, 0x5a8a40, 6, 0, 0.1, 0.04));
-  win.add(box(0.03, wh, 0.04, 0x5a8a40, 6, -ww / 4, 0, 0.04));
-  win.add(box(0.03, wh, 0.04, 0x5a8a40, 6, ww / 4, 0, 0.04));
-  const shL = box(ww / 2, wh, 0.03, 0x7fae58, 8, 0, 0, 0); shL.position.set(-ww / 2 - ww / 4 * Math.cos(1.1), 0, Math.sin(1.1) * ww / 4 + 0.02); shL.rotation.y = 1.1; win.add(shL);
-  const shR = box(ww / 2, wh, 0.03, 0x7fae58, 9, 0, 0, 0); shR.position.set(ww / 2 + ww / 4 * Math.cos(0.5), 0, Math.sin(0.5) * ww / 4 + 0.02); shR.rotation.y = -0.5; win.add(shR);
+  win.add(box(ww + 0.08, wh + 0.08, 0.02, 0x2a5a2c, 6, 0, 0, 0.01));
+  win.add(box(ww - 0.04, wh - 0.04, 0.02, 0xd8e070, 7, 0, 0, 0.02));
+  const casement = (side, ang) => {
+    const hinge = new THREE.Group(); hinge.position.set(side * ww / 2, 0, 0.03); hinge.rotation.y = side * ang;
+    const pw = ww / 2;
+    const p = new THREE.Group(); p.position.x = -side * pw / 2; hinge.add(p);
+    p.add(box(pw, wh, 0.03, 0x2f6a30, 8, 0, 0, 0));
+    for (let k = 0; k < 3; k++) p.add(box(pw - 0.09, wh / 3 - 0.07, 0.02, k === 1 ? 0xc8d858 : 0xd4e068, 9, 0, (1 - k) * wh / 3, 0.012));
+    win.add(hinge);
+  };
+  casement(-1, 0.75); casement(1, 0.6);
   win.userData.onWall = 'back'; g.add(win);
-  // 左の壁の扉
+
+  // 服掛け（奥の壁、ベッドの頭の上）：青い上着と麦わら帽子
+  const rack = new THREE.Group(); rack.position.set(0.55, 0, z0);
+  rack.add(box(0.75, 0.05, 0.05, 0xb07830, 15, 0, 1.68, 0.025));
+  rack.add(box(0.2, 0.5, 0.06, 0x5a78b8, 16, -0.25, 1.42, 0.06));
+  rack.add(box(0.16, 0.42, 0.06, 0x7088c0, 16, -0.04, 1.46, 0.07));
+  const brim = cyl(0.17, 0.17, 0.015, 0xe8c460, 17, 0.25, 1.62, 0.18); brim.rotation.x = Math.PI / 2 - 0.3; rack.add(brim);
+  const crown = cyl(0.08, 0.09, 0.09, 0xe0b850, 17, 0.25, 1.66, 0.2); crown.rotation.x = Math.PI / 2 - 0.3; rack.add(crown);
+  rack.userData.onWall = 'back'; g.add(rack);
+
+  // 左の壁：手前の扉と、奥の手ぬぐい
   const dl = new THREE.Group(); dl.position.set(x0, 0, -0.55); dl.rotation.y = Math.PI / 2;
-  dl.add(box(0.95, 2.08, 0.03, 0x5c6fb8, 10, 0, 1.04, 0.015));
-  dl.add(box(0.8, 1.95, 0.02, 0x7085c8, 11, 0, 1.0, 0.035));
-  dl.add(cyl(0.02, 0.02, 0.06, 0xd8b84a, 12, 0.3, 1.0, 0.07, 8));
+  dl.add(box(0.95, 2.1, 0.03, 0x7a88d0, 10, 0, 1.05, 0.015));
+  dl.add(box(0.36, 0.8, 0.02, 0x8e9ade, 11, -0.2, 1.45, 0.035));
+  dl.add(box(0.36, 0.8, 0.02, 0x8e9ade, 11, 0.2, 1.45, 0.035));
+  dl.add(box(0.36, 0.7, 0.02, 0x8e9ade, 11, -0.2, 0.5, 0.035));
+  dl.add(box(0.36, 0.7, 0.02, 0x8e9ade, 11, 0.2, 0.5, 0.035));
   dl.userData.onWall = 'left'; g.add(dl);
+  const towel = new THREE.Group(); towel.position.set(x0, 0, -2.75); towel.rotation.y = Math.PI / 2;
+  towel.add(box(0.22, 0.75, 0.03, 0xe2d6b8, 18, 0, 1.28, 0.03));
+  towel.add(box(0.03, 0.7, 0.035, 0xc85a40, 19, 0.04, 1.28, 0.04));
+  towel.userData.onWall = 'left'; g.add(towel);
+
   // 右の壁の扉（ベッドの手前）
-  const dr = new THREE.Group(); dr.position.set(x1, 0, -0.7); dr.rotation.y = -Math.PI / 2;
-  dr.add(box(0.9, 2.05, 0.03, 0x6276c0, 13, 0, 1.025, 0.015));
-  dr.add(box(0.76, 1.92, 0.02, 0x7a8ed0, 14, 0, 0.98, 0.035));
+  const dr = new THREE.Group(); dr.position.set(x1, 0, -0.55); dr.rotation.y = -Math.PI / 2;
+  dr.add(box(0.9, 2.1, 0.03, 0x8090d6, 13, 0, 1.05, 0.015));
+  dr.add(box(0.34, 0.8, 0.02, 0x96a2e2, 14, -0.19, 1.45, 0.035));
+  dr.add(box(0.34, 0.8, 0.02, 0x96a2e2, 14, 0.19, 1.45, 0.035));
   dr.userData.onWall = 'right'; g.add(dr);
-  // 右壁の帽子掛け（青い上着と麦わら帽子）
-  const rack = new THREE.Group(); rack.position.set(x1, 0, -3.25); rack.rotation.y = -Math.PI / 2;
-  rack.add(box(0.7, 0.05, 0.04, 0x8a5a2e, 15, 0, 2.05, 0.02));
-  rack.add(box(0.28, 0.62, 0.06, 0x3a5aa8, 16, -0.15, 1.72, 0.05));
-  rack.add(cyl(0.16, 0.16, 0.015, 0xe4c95a, 17, 0.2, 1.98, 0.17));
-  rack.add(cyl(0.08, 0.09, 0.08, 0xe4c95a, 17, 0.2, 2.02, 0.17));
-  rack.children.at(-1).rotation.x = rack.children.at(-2).rotation.x = Math.PI / 2;
-  rack.add(box(0.18, 0.42, 0.03, 0xeae3c0, 18, 0.0, 1.78, 0.04)); // タオル
-  rack.userData.onWall = 'right'; g.add(rack);
   return g;
 }
 
@@ -191,35 +242,45 @@ function makeRegions(cam) {
   const vp = new THREE.Vector3(cam.position.x, 0, -1e4).project(cam);
   const vx = (vp.x * 0.5 + 0.5) * PW, vy = (-vp.y * 0.5 + 0.5) * PH;
   const toVP = (x, y) => Math.atan2(vy - y, vx - x);
-  const flow = (a, amp = 0.5) => (x, y) => a + amp * Math.sin(x * 0.011 + y * 0.017);
+  const flow = (a, amp = 0.3) => (x, y) => a + amp * Math.sin(x * 0.011 + y * 0.017);
   const V = Math.PI / 2;
-  const floorAcc = [hex(0x7f9a5a), hex(0xd8a070), hex(0x9a6a4a), hex(0xe0b48a)];
-  const wallAcc = [hex(0xb7c0ea), hex(0x7f8cc8), hex(0xc8c0e8), hex(0x8aa2d0)];
-  const yAcc = [hex(0xf0cc60), hex(0xa87a28), hex(0xe8d070)];
+  const floorAcc = [hex(0x7fd0a8), hex(0xb89aa2), hex(0x5cb890), hex(0xd8b8b4), hex(0x9aa8a0)];
+  const wallAcc = [hex(0xc8ccf8), hex(0xe4e4ff), hex(0x6c72cc), hex(0xa8b0f0), hex(0x7a8ad8)];
+  const woodAcc = [hex(0xf0c050), hex(0xb07020), hex(0xe8a838), hex(0x8a5818)];
+  const chairAcc = [hex(0xf4d060), hex(0xb89020), hex(0xa0a040)];
+  const wall = { angle: flow(V, 0.18), accents: wallAcc, accentP: 0.3, len: 1.35, spread: 0.18, jitter: 18 };
   return {
-    1: { angle: toVP, accents: floorAcc, accentP: 0.22, len: 1.5, spread: 0.12, jitter: 26 },
-    2: { angle: flow(0.2), accents: wallAcc },
-    3: { angle: flow(V * 0.9, 0.7), accents: wallAcc, accentP: 0.16 },
-    4: { angle: flow(V, 0.35), accents: wallAcc, accentP: 0.16 },
-    5: { angle: flow(V, 0.35), accents: wallAcc, accentP: 0.16 },
-    6: { angle: () => V, accents: [hex(0x9cc070), hex(0x3f6a30)] },
-    7: { angle: flow(0.6, 1), accents: [hex(0xf0f0c0), hex(0xa8c070)], accentP: 0.3 },
-    8: { angle: () => V, accents: [hex(0x9cc070)] },
-    9: { angle: () => V, accents: [hex(0x9cc070)] },
-    10: { angle: () => V }, 11: { angle: () => V, accents: wallAcc }, 13: { angle: () => V }, 14: { angle: () => V, accents: wallAcc },
-    20: { angle: () => V }, 21: { angle: () => 0.1, accents: yAcc }, 22: { angle: () => V, accents: yAcc, accentP: 0.2 }, 23: { angle: () => V, accents: yAcc, accentP: 0.2 },
-    24: { angle: flow(0.2) }, 25: { angle: flow(0.4), accents: [hex(0xc8e090)] },
-    26: { angle: flow(0.1), accents: [hex(0xd0e890), hex(0xffffff)] }, 27: { angle: flow(0.1), accents: [hex(0xd0e890), hex(0xffffff)] },
-    28: { angle: flow(-0.5, 0.6), accents: [hex(0xe86040), hex(0x8a1e18), hex(0xf08a50)], accentP: 0.2 },
-    29: { angle: () => V },
-    30: { angle: () => V, len: 0.8 }, 31: { angle: () => V, len: 0.8 },
-    32: { angle: (x, y, R) => (R() < 0.5 ? 0.6 : -0.6), accents: [hex(0x8aa040), hex(0xe8c860)], accentP: 0.25, len: 0.7 },
-    40: { angle: () => 0.05 }, 41: { angle: () => V },
-    default: { angle: flow(0.3, 0.8), len: 0.8 },
+    1: { angle: toVP, accents: floorAcc, accentP: 0.3, len: 1.9, spread: 0.1, jitter: 16 },
+    2: { angle: flow(0.1), accents: wallAcc, accentP: 0.2 },
+    3: wall, 4: wall, 5: wall,
+    6: { angle: () => V, accents: [hex(0x1e4a22)] },
+    7: { angle: () => V, accents: [hex(0xf0f0a0), hex(0xa8c048)], accentP: 0.35 },
+    8: { angle: () => V, accents: [hex(0x1e4a22), hex(0x4a8a40)] },
+    9: { angle: () => V, accents: [hex(0xf4f4b0), hex(0xa0c040)], accentP: 0.35 },
+    10: { angle: () => V, accents: wallAcc }, 11: { angle: () => V, accents: wallAcc },
+    13: { angle: () => V, accents: wallAcc }, 14: { angle: () => V, accents: wallAcc },
+    16: { angle: () => V, accents: [hex(0x3a5aa0), hex(0x9ab0e0)], accentP: 0.3 },
+    18: { angle: () => V, accents: [hex(0xc0a888)] },
+    20: { angle: () => V, accents: woodAcc, accentP: 0.25 },
+    21: { angle: () => 0.08, accents: woodAcc, accentP: 0.25 },
+    22: { angle: () => V, accents: woodAcc, accentP: 0.28, len: 1.4, spread: 0.12 },
+    23: { angle: () => V, accents: woodAcc, accentP: 0.28, len: 1.4, spread: 0.12 },
+    24: { angle: flow(0.3), accents: [hex(0xffffe0), hex(0xd8e0a0)], accentP: 0.3 },
+    25: { angle: flow(0.5), accents: [hex(0xffffff), hex(0xd8e8a8)], accentP: 0.3 },
+    26: { angle: flow(0.1), accents: [hex(0xffffff), hex(0xd8e898)], accentP: 0.3 },
+    27: { angle: flow(0.1), accents: [hex(0xffffff), hex(0xd8e898)], accentP: 0.3 },
+    28: { angle: flow(-0.6, 0.5), accents: [hex(0xf05030), hex(0x9a1e10), hex(0xe86a3a)], accentP: 0.22 },
+    29: { angle: () => V, accents: [hex(0x9a1e10)] },
+    30: { angle: () => V, accents: chairAcc, len: 0.8 }, 31: { angle: () => V, accents: chairAcc, len: 0.8 },
+    32: { angle: (x, y, R) => R() * Math.PI, accents: [hex(0x8a9a30), hex(0xf0d860), hex(0x6a7a20)], accentP: 0.35, len: 0.7, spread: 0.2 },
+    33: { angle: () => 0.05, accents: chairAcc }, 34: { angle: () => 0.05, accents: chairAcc },
+    40: { angle: () => 0.05, accents: [hex(0xe89a50), hex(0x9a5420)] }, 41: { angle: () => V, accents: [hex(0x9a5420)] },
+    42: { angle: () => V, accents: [hex(0xe8f0ff), hex(0x7090c0)], accentP: 0.3 },
+    43: { angle: () => 0.2, accents: [hex(0xe8f0ff), hex(0x7090c0)], accentP: 0.3 },
+    default: { angle: flow(0.3, 0.6), len: 0.8 },
   };
 }
 
-/* ---------- 組み立て ---------- */
 export async function buildBedroom(renderer, onProgress) {
   const cam = makePainterCam();
   setGuideLight(new THREE.Vector3(-0.4, 0.6, 0.7));
@@ -229,15 +290,15 @@ export async function buildBedroom(renderer, onProgress) {
   const shell = makeShell();
   // 動かせる絵のピース：floor（床を滑る）/ wall（壁に掛ける）
   const defs = [
-    { name: 'ベッド', key: 'bed', make: makeBed, type: 'floor', pos: [0.98, 0, -2.62], rot: 0, r: 0.9 },
-    { name: '奥の椅子', key: 'chairA', make: () => makeChair(0xc39a3a), type: 'floor', pos: [-1.1, 0, -2.55], rot: 0.55, r: 0.3 },
-    { name: '手前の椅子', key: 'chairB', make: () => makeChair(0xc7a040), type: 'floor', pos: [-0.42, 0, -0.95], rot: -0.4, r: 0.3 },
-    { name: '机と水差し', key: 'table', make: makeTable, type: 'floor', pos: [-1.38, 0, -3.35], rot: 0, r: 0.38 },
-    { name: '詩人の肖像', key: 'p1', make: () => makeFrame(0.42, 0.52, 'portrait1', 0xd9b24a, 50), type: 'wall', wall: 'right', pos: [1.0, 1.8, -2.35] },
-    { name: '軍人の肖像', key: 'p2', make: () => makeFrame(0.42, 0.52, 'portrait2', 0xd2a443, 52), type: 'wall', wall: 'right', pos: [1.0, 1.8, -1.75] },
-    { name: '風景画', key: 'land', make: () => makeFrame(0.66, 0.46, 'landscape', 0xc9a24a, 54), type: 'wall', wall: 'back', pos: [0.95, 2.08, 0] },
-    { name: '鏡', key: 'mirror', make: () => makeFrame(0.34, 0.46, 'mirror', 0x6a4a2a, 56), type: 'wall', wall: 'left', pos: [0, 1.6, -2.95] },
-    { name: '浮世絵', key: 'print', make: () => makeFrame(0.3, 0.38, 'print', 0x3a3a3a, 58), type: 'wall', wall: 'right', pos: [1.0, 1.28, -2.05] },
+    { name: 'ベッド', key: 'bed', make: makeBed, type: 'floor', pos: [1.0, 0, -2.38], rot: 0, r: 0.9 },
+    { name: '奥の椅子', key: 'chairA', make: makeChair, type: 'floor', pos: [-0.12, 0, -2.6], rot: -0.25, r: 0.3 },
+    { name: '手前の椅子', key: 'chairB', make: makeChair, type: 'floor', pos: [-0.98, 0, -1.2], rot: 0.6, r: 0.3 },
+    { name: '机と水差し', key: 'table', make: makeTable, type: 'floor', pos: [-1.3, 0, -3.02], rot: 0, r: 0.4 },
+    { name: '自画像', key: 'p1', make: () => makeFrame(0.4, 0.5, 'portrait1', 0xd8a840, 50, 0.14), type: 'wall', wall: 'right', pos: [1.0, 2.05, -2.95] },
+    { name: '女性の肖像', key: 'p2', make: () => makeFrame(0.44, 0.52, 'portrait2', 0xd0a040, 52, -0.1), type: 'wall', wall: 'right', pos: [1.0, 2.12, -2.25] },
+    { name: '素描', key: 'print', make: () => makeFrame(0.34, 0.3, 'print', 0xece2a0, 58, 0.08), type: 'wall', wall: 'right', pos: [1.0, 1.55, -2.6] },
+    { name: '風景画', key: 'land', make: () => makeFrame(0.62, 0.44, 'landscape', 0xc89a40, 54), type: 'wall', wall: 'back', pos: [0.32, 2.0, 0] },
+    { name: '鏡', key: 'mirror', make: () => makeFrame(0.32, 0.44, 'mirror', 0x1c1c2a, 56), type: 'wall', wall: 'back', pos: [-1.42, 1.78, 0] },
   ];
 
   const pieces = defs.map((d) => {
@@ -299,7 +360,7 @@ export function scatter(pieces, seed) {
     if (p.type === 'floor') {
       let best = null;
       for (let t = 0; t < 200; t++) {
-        const x = -1.35 + R() * 2.7, z = -3.3 + R() * 2.7;
+        const x = -1.35 + R() * 2.7, z = ROOM.z0 + 0.3 + R() * (-0.5 - ROOM.z0 - 0.3);
         const v = new THREE.Vector3(x, 0, z);
         const m = p.r * 0.8;
         v.x = THREE.MathUtils.clamp(v.x, ROOM.x0 + m, ROOM.x1 - m);
@@ -317,7 +378,7 @@ export function scatter(pieces, seed) {
       const walls = ['back', 'left', 'right'].filter((w) => w !== p.home.wall);
       const w = walls[(R() * walls.length) | 0];
       const y = 1.0 + R() * 1.2;
-      const along = w === 'back' ? -1.2 + R() * 2.4 : -3.2 + R() * 2.6;
+      const along = w === 'back' ? -1.3 + R() * 2.6 : ROOM.z0 + 0.4 + R() * (-0.8 - ROOM.z0 - 0.4);
       setWallPose(p, w, w === 'back' ? [along, y, 0] : [0, y, along]);
     }
   }

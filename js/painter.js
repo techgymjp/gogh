@@ -33,7 +33,7 @@ void main(){
   vec3 c = color;
   if (useMap > 0.5) { vec4 t = texture2D(map, vUv); c = mix(c, t.rgb, t.a); }
   float d = max(dot(normalize(vN), normalize(lightDir)), 0.0);
-  gl_FragColor = vec4(c * (0.82 + 0.28 * d), 1.0);
+  gl_FragColor = vec4(c * (0.9 + 0.14 * d), 1.0);
 }`;
 
 const sharedIdMode = { value: 0 };
@@ -162,9 +162,9 @@ export async function paintLayer(guide, regions, opt = {}) {
 
   ctx.lineCap = 'round';
   const passes = opt.passes ?? [
-    { len: 26, w: 10, density: 0.9 },
-    { len: 16, w: 6, density: 1.1 },
-    { len: 9, w: 3.2, density: 0.55 },
+    { len: 34, w: 11, density: 0.95 },
+    { len: 22, w: 7, density: 1.1 },
+    { len: 12, w: 4, density: 0.5 },
   ];
   const total = passes.reduce((s, p) => s + area * p.density / (p.len * p.w * scale * scale * 0.55), 0);
   let done = 0;
@@ -184,7 +184,7 @@ export async function paintLayer(guide, regions, opt = {}) {
         const t = 0.35 + R() * 0.45;
         r = r * (1 - t) + a[0] * t; g = g * (1 - t) + a[1] * t; b = b * (1 - t) + a[2] * t;
       }
-      const ang = (reg.angle ? reg.angle(px, py, R) : 0) + (R() - 0.5) * (reg.spread ?? 0.45);
+      const ang = (reg.angle ? reg.angle(px, py, R) : 0) + (R() - 0.5) * (reg.spread ?? 0.3);
       const L = p.len * scale * (reg.len ?? 1) * (0.6 + R() * 0.8);
       const wd = p.w * scale * (0.7 + R() * 0.6);
       const dx = Math.cos(ang), dy = Math.sin(ang);
@@ -195,12 +195,14 @@ export async function paintLayer(guide, regions, opt = {}) {
       ctx.strokeStyle = `rgb(${clamp(r)},${clamp(g)},${clamp(b)})`;
       ctx.lineWidth = wd;
       ctx.beginPath(); ctx.moveTo(ax, ay); ctx.quadraticCurveTo(qx, qy, bx, by); ctx.stroke();
-      // 絵具の盛り上がり（ハイライト）
+      // 厚塗り：光の当たる縁（左上）と影の縁（右下）、筆の毛の筋
       if (wd > 3) {
-        ctx.strokeStyle = `rgba(${clamp(r + 45)},${clamp(g + 42)},${clamp(b + 36)},0.45)`;
-        ctx.lineWidth = wd * 0.28;
-        const o = wd * 0.22;
-        ctx.beginPath(); ctx.moveTo(ax - dy * o, ay + dx * o); ctx.quadraticCurveTo(qx - dy * o, qy + dx * o, bx - dy * o, by + dx * o); ctx.stroke();
+        const sgn = (-dy - dx) > 0 ? 1 : -1; // 法線を左上側へ
+        const nx = -dy * sgn, ny = dx * sgn, o = wd * 0.3;
+        const line = (k, w2, st) => { ctx.strokeStyle = st; ctx.lineWidth = w2; ctx.beginPath(); ctx.moveTo(ax + nx * k, ay + ny * k); ctx.quadraticCurveTo(qx + nx * k, qy + ny * k, bx + nx * k, by + ny * k); ctx.stroke(); };
+        line(-o, wd * 0.22, `rgba(${clamp(r * 0.55)},${clamp(g * 0.55)},${clamp(b * 0.6)},0.32)`);
+        line(o, wd * 0.2, `rgba(${clamp(r + 60)},${clamp(g + 58)},${clamp(b + 50)},0.5)`);
+        if (wd > 6) line((R() - 0.5) * o, 1, `rgba(${clamp(r * 0.75)},${clamp(g * 0.75)},${clamp(b * 0.8)},0.35)`);
       }
       if (++done % 3000 === 0) { opt.onProgress?.(done / total); await idle(); }
     }
@@ -208,8 +210,8 @@ export async function paintLayer(guide, regions, opt = {}) {
 
   // 輪郭線（ゴッホの寝室の太い暗色の縁取り）
   if (opt.outline !== false) {
-    const ow = (opt.outlineWidth ?? 2.6) * scale;
-    const oc = opt.outlineColor ?? [44, 36, 70];
+    const ow = (opt.outlineWidth ?? 4.2) * scale;
+    const oc = opt.outlineColor ?? [26, 34, 78];
     for (let y = y0 + 1; y < y1; y++) for (let x = x0 + 1; x < x1; x++) {
       const i = y * W + x, v = id[i];
       if (!v) continue;
@@ -219,11 +221,16 @@ export async function paintLayer(guide, regions, opt = {}) {
       if (id[i + 1] !== v) gx += 1; if (id[i - 1] !== v) gx -= 1;
       if (id[i + W] !== v) gy += 1; if (id[i - W] !== v) gy -= 1;
       if (!gx && !gy) continue;
-      if (R() > 0.42) continue;
+      if (R() > 0.22) continue;
+      // 少し広い近傍で境界の向きを取り、長めの線でつなぐ
+      for (let k = 2; k <= 3; k++) {
+        if (id[i + k] !== v) gx += 1; if (id[i - k] !== v) gx -= 1;
+        if (id[i + k * W] !== v) gy += 1; if (id[i - k * W] !== v) gy -= 1;
+      }
       const tx = -gy, ty = gx, tl = Math.hypot(tx, ty) || 1;
-      const L = (4 + R() * 6) * scale;
+      const L = (10 + R() * 10) * scale;
       const cr = color[i * 4], cg = color[i * 4 + 1], cb = color[i * 4 + 2];
-      const t = 0.72;
+      const t = 0.82;
       ctx.strokeStyle = `rgb(${clamp(cr * (1 - t) + oc[0] * t)},${clamp(cg * (1 - t) + oc[1] * t)},${clamp(cb * (1 - t) + oc[2] * t)})`;
       ctx.lineWidth = ow * (0.7 + R() * 0.6);
       const cx = x - x0, cy = y - y0;
@@ -232,6 +239,19 @@ export async function paintLayer(guide, regions, opt = {}) {
       ctx.lineTo(cx + tx / tl * L / 2, cy + ty / tl * L / 2);
       ctx.stroke();
     }
+  }
+
+  // 麻布（キャンバス）の織り目
+  if (opt.weave !== false) {
+    const wv = document.createElement('canvas'); wv.width = 8; wv.height = 8;
+    const wx = wv.getContext('2d');
+    for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
+      const on = ((x >> 1) + (y >> 1)) % 2;
+      wx.fillStyle = on ? 'rgba(255,248,230,0.07)' : 'rgba(20,16,30,0.07)';
+      wx.fillRect(x, y, 1, 1);
+    }
+    ctx.fillStyle = ctx.createPattern(wv, 'repeat');
+    ctx.save(); ctx.translate(-x0 % 8, -y0 % 8); ctx.fillRect(0, 0, cw + 8, ch + 8); ctx.restore();
   }
 
   // 透明部分のある層（星月夜の断片など）はマスクで切り抜く

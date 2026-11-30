@@ -39,7 +39,7 @@
         </div>
       </button>
     </div>
-    <p class="note">※ 原画はパブリックドメインですが、本作の絵は原画の構図をもとに筆致シミュレーションで毎回その場で描き起こしたオマージュです。</p>
+    <p class="note">※ 本作の絵は、原画（パブリックドメイン）の構図と実物の縦横比をもとに、筆致シミュレーションでその場で描き起こしたオマージュです。プレイ中の「カンニング」ボタンで、本物の絵を3秒だけ見られます（画像はシカゴ美術館の公開APIとウィキメディア・コモンズから読み込みます）。BGMと効果音もすべてその場で合成しています。</p>
   </div>
 </section>
 
@@ -60,6 +60,7 @@
     <div class="hud-btns">
       <button id="btn-eye" class="btn primary">画家の目</button>
       <button id="btn-hint" class="btn">ヒント</button>
+      <button id="btn-cheat" class="btn cheat" title="本物の絵を3秒だけ見る">カンニング</button>
       <button id="btn-menu" class="btn ghost">メニュー</button>
     </div>
   </header>
@@ -77,6 +78,17 @@
 </section>
 
 <div id="toast" class="toast"></div>
+
+<button id="btn-mute" class="btn mute" aria-label="音のオン・オフ">♪</button>
+
+<section id="cheat" class="hidden" aria-live="polite">
+  <div class="cheat-inner">
+    <p class="cheat-label">カンニング中 ― 本物の絵</p>
+    <div class="cheat-frame"><img id="cheat-img" alt="ゴッホの原画" referrerpolicy="no-referrer"></div>
+    <div class="cheat-time"><div id="cheat-bar"></div></div>
+    <p id="cheat-cap" class="cheat-cap"></p>
+  </div>
+</section>
 
 <section id="win" class="hidden">
   <div class="win-inner">

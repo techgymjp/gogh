@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { guideFromCanvas, paintLayer, makeProjMaterial, canvasTexture, hex, rng } from './painter.js';
 
-export const SW = 1500, SH = 1188; // 73.7 × 92.1cm の比率
+export const SW = 1500, SH = 1200; // 実物 73.7 × 92.1cm（ニューヨーク近代美術館）の比率
 const FOV = 40;
 
 const STARS = [
@@ -177,7 +177,7 @@ export async function paintStarry(onProgress) {
     const guide = L.draw(R);
     const res = await paintLayer(guide, regs, {
       seed: 500 + li, alpha: L.alpha, outlineWidth: 2.2, outlineColor: [20, 26, 50],
-      passes: [{ len: 30, w: 10, density: 0.9 }, { len: 18, w: 6, density: 1.1 }, { len: 10, w: 3.4, density: 0.6 }],
+      passes: [{ len: 38, w: 12, density: 0.95 }, { len: 24, w: 7, density: 1.1 }, { len: 13, w: 4, density: 0.55 }],
       onProgress: (f) => onProgress?.((li + f) / LAYERS.length),
     });
     out.push({ ...L, ...res, guide, tex: canvasTexture(res.canvas) });
