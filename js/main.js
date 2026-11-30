@@ -1,0 +1,508 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { buildBedroom, scatter, setWallPose, PW, PH } from './bedroom.js';
+import { paintStarry, buildStarry, SW, SH } from './starry.js';
+
+THREE.ColorManagement.enabled = false;
+
+const $ = (id) => document.getElementById(id);
+const canvas = $('gl');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: false });
+renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight, false);
+
+const view = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.03, 300);
+const controls = new OrbitControls(view, canvas);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+
+let scene = new THREE.Scene();
+let level = null;
+let frameAspect = PW / PH;
+
+/* ---------- 音 ---------- */
+let ac = null;
+function tone(freq, t0 = 0, dur = 0.5, type = 'sine', vol = 0.12) {
+  try {
+    ac ??= new (window.AudioContext || window.webkitAudioContext)();
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.type = type; o.frequency.value = freq;
+    const t = ac.currentTime + t0;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(ac.destination); o.start(t); o.stop(t + dur + 0.05);
+  } catch { /* 音が出せない環境 */ }
+}
+const sfx = {
+  pick: () => tone(660, 0, 0.12, 'triangle', 0.06),
+  rot: () => tone(520, 0, 0.08, 'triangle', 0.05),
+  snap: () => { tone(784, 0, 0.5); tone(1175, 0.08, 0.6); },
+  win: () => [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, i * 0.12, 1.2, 'sine', 0.1)),
+};
+
+/* ---------- 共通UI ---------- */
+let toastTimer;
+function toast(msg, ms = 2200) {
+  const t = $('toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), ms);
+}
+function showLoading(on, text = '') { $('loading').classList.toggle('hidden', !on); $('load-text').textContent = text; }
+function setLoad(f, sub = '') { $('load-bar').style.width = `${Math.round(f * 100)}%`; $('load-sub').textContent = sub; }
+
+/** 額縁の大きさと、その額縁に絵がぴったり収まる視野角 */
+function frameFov(painterFov) {
+  const vw = innerWidth, vh = innerHeight;
+  let fh = Math.min(vh * 0.74, (vw - 60) / frameAspect);
+  const fw = fh * frameAspect;
+  document.documentElement.style.setProperty('--fw', `${fw}px`);
+  document.documentElement.style.setProperty('--fh', `${fh}px`);
+  const t = Math.tan(THREE.MathUtils.degToRad(painterFov / 2)) * vh / fh;
+  return THREE.MathUtils.radToDeg(2 * Math.atan(t));
+}
+const showFrame = (on) => $('frame').classList.toggle('hidden', !on);
+
+/* ---------- カメラ移動のアニメーション ---------- */
+let tween = null;
+function flyTo(pos, quat, fov, dur = 1.4, done) {
+  tween = { p0: view.position.clone(), q0: view.quaternion.clone(), f0: view.fov, pos: pos.clone(), quat: quat.clone(), fov, t: 0, dur, done };
+  controls.enabled = false;
+}
+function stepTween(dt) {
+  if (!tween) return;
+  tween.t = Math.min(1, tween.t + dt / tween.dur);
+  const e = tween.t < 0.5 ? 4 * tween.t ** 3 : 1 - (-2 * tween.t + 2) ** 3 / 2;
+  view.position.lerpVectors(tween.p0, tween.pos, e);
+  view.quaternion.slerpQuaternions(tween.q0, tween.quat, e);
+  view.fov = THREE.MathUtils.lerp(tween.f0, tween.fov, e);
+  view.updateProjectionMatrix();
+  if (tween.t >= 1) { const d = tween.done; tween = null; d?.(); }
+}
+
+/* ---------- 入力 ---------- */
+const ray = new THREE.Raycaster();
+const ndc = new THREE.Vector2();
+function pointerRay(e) {
+  const r = canvas.getBoundingClientRect();
+  ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+  ray.setFromCamera(ndc, view);
+  return ray;
+}
+canvas.addEventListener('pointerdown', (e) => level?.down?.(e), { capture: true });
+canvas.addEventListener('pointermove', (e) => level?.move?.(e));
+canvas.addEventListener('pointerup', (e) => level?.up?.(e));
+canvas.addEventListener('pointercancel', (e) => level?.up?.(e));
+addEventListener('keydown', (e) => level?.key?.(e));
+
+/* =========================================================
+ * レベル1：アルルの寝室
+ * ========================================================= */
+let bedroomData = null;
+async function loadBedroom() {
+  if (bedroomData) return bedroomData;
+  showLoading(true, '寝室を描いています…');
+  bedroomData = await buildBedroom(renderer, (f, name) => setLoad(f, `${name} に絵の具を置いています`));
+  const th = $('thumb-bedroom');
+  th.style.backgroundImage = `url(${bedroomData.preview.toDataURL('image/jpeg', 0.8)})`;
+  th.classList.add('has-img');
+  showLoading(false);
+  return bedroomData;
+}
+
+function bedroomLevel(data) {
+  const { root, cam, pieces, shell } = data;
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x15110e);
+  scene.add(root);
+  scatter(pieces, (Math.random() * 1e9) | 0);
+  pieces.forEach((p) => { p.targetRot = p.group.rotation.y; p.group.userData.hl.value = 0; p.group.userData.glow.value = 0; });
+  frameAspect = PW / PH;
+
+  const freePose = { pos: new THREE.Vector3(3.6, 4.2, 3.4), target: new THREE.Vector3(0, 0.6, -2.0) };
+  view.fov = 55; view.updateProjectionMatrix();
+  view.position.copy(freePose.pos);
+  controls.target.copy(freePose.target);
+  controls.enablePan = true; controls.minDistance = 0.8; controls.maxDistance = 12;
+  controls.minPolarAngle = 0; controls.maxPolarAngle = Math.PI * 0.49;
+  controls.enabled = true; controls.update();
+
+  const walls = shell.children.filter((m) => m.userData.wall);
+  const floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  const startTime = performance.now();
+  let moves = 0, hints = 0, sel = null, drag = null, hover = null, eyeMode = false, won = false;
+  let ghost = null;
+
+  $('hud-name').textContent = 'Ⅰ アルルの寝室';
+  $('hud-help').textContent = '家具や額縁をドラッグで動かし、⟲⟳（Q / E キー）で回して、絵の通りに戻そう。空いた所をドラッグで視点を回転。迷ったら「画家の目」で絵を覗いてみて。';
+  $('btn-eye').textContent = '画家の目';
+  $('meter').classList.add('hidden');
+
+  const chips = $('chips');
+  function renderChips() {
+    chips.innerHTML = '';
+    for (const p of pieces) {
+      const c = document.createElement('span');
+      c.className = 'chip' + (p.locked ? ' done' : '') + (p === sel ? ' sel' : '');
+      c.textContent = p.name;
+      chips.appendChild(c);
+    }
+    const done = pieces.filter((p) => p.locked).length;
+    $('hud-name').textContent = `Ⅰ アルルの寝室　${done} / ${pieces.length}`;
+  }
+  function select(p) {
+    if (sel) sel.group.userData.hl.value = 0;
+    sel = p;
+    if (sel) sel.group.userData.hl.value = 1;
+    const showRot = sel && sel.type === 'floor';
+    $('rotate').classList.toggle('hidden', !showRot);
+    if (sel) $('sel-name').textContent = sel.name;
+    renderChips();
+  }
+  renderChips();
+
+  // 壁の裏側から覗いているときは、その壁に付いた物を隠す（ドールハウス表示）
+  const wallItems = shell.children.filter((o) => o.userData.onWall);
+  function wallVisible(w) {
+    const v = view.position, R = data.ROOM;
+    return w === 'back' ? v.z > R.z0 : w === 'left' ? v.x > R.x0 : w === 'right' ? v.x < R.x1 : true;
+  }
+  const pickables = () => pieces.filter((p) => !p.locked && p.group.visible).flatMap((p) => { const a = []; p.group.traverse((m) => m.isMesh && a.push(m)); return a; });
+
+  function angleDiff(a, b) { let d = (a - b) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return Math.abs(d); }
+
+  function check(p) {
+    if (p.locked) return;
+    const g = p.group;
+    let ok = false, near = false;
+    if (p.type === 'floor') {
+      const d = Math.hypot(g.position.x - p.home.pos.x, g.position.z - p.home.pos.z);
+      near = d < 0.3;
+      ok = near && angleDiff(p.targetRot, p.home.rot) < 0.02;
+    } else {
+      near = p.wall === p.home.wall && g.position.distanceTo(p.home.pos) < 0.24;
+      ok = near;
+    }
+    if (ok) {
+      p.locked = true;
+      p.snapFrom = g.position.clone();
+      p.snapT = 0;
+      p.targetRot = p.home.rot;
+      g.userData.glow.value = 1;
+      if (sel === p) select(null);
+      sfx.snap();
+      const left = pieces.filter((q) => !q.locked).length;
+      toast(left ? `「${p.name}」がぴたりと収まった（残り ${left}）` : 'すべて元の場所へ！');
+      renderChips();
+      if (!left) setTimeout(win, 900);
+    } else if (near && p.type === 'floor') {
+      toast('場所はこのあたり…でも向きが違うようだ');
+    }
+  }
+
+  function rotateSel(dir) {
+    if (!sel || sel.type !== 'floor' || sel.locked) return;
+    sel.targetRot += dir * Math.PI / 12; moves++; sfx.rot();
+    clearTimeout(sel.rotTimer);
+    const p = sel; p.rotTimer = setTimeout(() => check(p), 350);
+  }
+
+  function eyePose() {
+    return { pos: cam.position.clone(), quat: cam.quaternion.clone(), fov: frameFov(cam.fov) };
+  }
+  function enterEye() {
+    if (eyeMode) return;
+    eyeMode = true;
+    freePose.pos.copy(view.position); freePose.target.copy(controls.target);
+    const e = eyePose();
+    flyTo(e.pos, e.quat, e.fov, 1.6, () => {});
+    setTimeout(() => showFrame(true), 900);
+    $('btn-eye').textContent = '自由視点へ';
+    toast('画家の目：ここからだけ、絵が正しく見える。このままでも家具を動かせます', 3200);
+  }
+  function exitEye() {
+    if (!eyeMode || won) return;
+    eyeMode = false;
+    showFrame(false);
+    const m = new THREE.Matrix4().lookAt(freePose.pos, freePose.target, new THREE.Vector3(0, 1, 0));
+    flyTo(freePose.pos, new THREE.Quaternion().setFromRotationMatrix(m), 55, 1.2, () => { controls.enabled = true; controls.target.copy(freePose.target); controls.update(); });
+    $('btn-eye').textContent = '画家の目';
+  }
+
+  function hint() {
+    const rest = pieces.filter((p) => !p.locked);
+    if (!rest.length || ghost) return;
+    const p = rest[(Math.random() * rest.length) | 0];
+    hints++;
+    ghost = new THREE.Group();
+    const mat = new THREE.MeshBasicMaterial({ color: 0xffd36a, transparent: true, opacity: 0.4, depthWrite: false });
+    p.group.traverse((m) => {
+      if (!m.isMesh) return;
+      const gm = new THREE.Mesh(m.geometry, mat);
+      m.updateWorldMatrix(true, false);
+      gm.matrixAutoUpdate = false;
+      // ピースの中での相対姿勢を保ったまま、元の姿勢へ
+      const rel = new THREE.Matrix4().copy(p.group.matrixWorld).invert().multiply(m.matrixWorld);
+      const home = new THREE.Matrix4().compose(p.home.pos, new THREE.Quaternion().setFromEuler(new THREE.Euler(0, p.home.rot, 0)), new THREE.Vector3(1, 1, 1));
+      if (p.type === 'wall') { const tmp = { type: 'wall', group: new THREE.Group() }; setWallPose(tmp, p.home.wall, [p.home.pos.x, p.home.pos.y, p.home.pos.z]); tmp.group.updateMatrix(); home.copy(tmp.group.matrix); }
+      gm.matrix.multiplyMatrices(home, rel);
+      ghost.add(gm);
+    });
+    ghost.userData.t = 0; ghost.userData.mat = mat;
+    scene.add(ghost);
+    select(p);
+    toast(`ヒント：「${p.name}」の本来の場所が光っています`);
+  }
+
+  function win() {
+    won = true;
+    select(null);
+    sfx.win();
+    if (!eyeMode) { eyeMode = true; freePose.pos.copy(view.position); freePose.target.copy(controls.target); }
+    const e = eyePose();
+    flyTo(e.pos, e.quat, e.fov, 2.2, () => {
+      showFrame(true);
+      const sec = Math.round((performance.now() - startTime) / 1000);
+      $('win-title').textContent = '完成 ― アルルの寝室';
+      $('win-text').textContent = `${Math.floor(sec / 60)}分${sec % 60}秒・操作 ${moves} 回・ヒント ${hints} 回。部屋のすべてが、画家の目から見た一枚の絵に戻りました。`;
+      $('win').classList.remove('hidden');
+    });
+  }
+
+  return {
+    data,
+    eye: () => (eyeMode ? exitEye() : enterEye()),
+    hint,
+    rotate: rotateSel,
+    look() {
+      $('win').classList.add('hidden');
+      won = false; eyeMode = true; exitEye();
+      toast('自由に部屋を歩き回れます。「画家の目」でいつでも絵に戻れます');
+    },
+    resize() { if (eyeMode && !tween) { view.fov = frameFov(cam.fov); view.updateProjectionMatrix(); } },
+    down(e) {
+      if (won || tween) return;
+      const hit = pointerRay(e).intersectObjects(pickables(), false)[0];
+      if (!hit) return;
+      e.stopImmediatePropagation();
+      const p = hit.object.userData.piece;
+      select(p); sfx.pick();
+      canvas.setPointerCapture(e.pointerId);
+      const fp = ray.ray.intersectPlane(floorPlane, new THREE.Vector3());
+      drag = { p, id: e.pointerId, off: fp ? p.group.position.clone().sub(fp) : new THREE.Vector3(), wall: p.wall, woff: p.group.position.clone().sub(hit.point), moved: false };
+      controls.enabled = false;
+    },
+    move(e) {
+      if (!drag) {
+        if (e.pointerType !== 'mouse') return;
+        const h = pointerRay(e).intersectObjects(pickables(), false)[0]?.object.userData.piece ?? null;
+        if (h !== hover) { if (hover && hover !== sel) hover.group.userData.hl.value = 0; hover = h; if (hover && hover !== sel) hover.group.userData.hl.value = 0.5; canvas.style.cursor = hover ? 'grab' : ''; }
+        return;
+      }
+      if (e.pointerId !== drag.id) return;
+      const p = drag.p, g = p.group;
+      pointerRay(e);
+      drag.moved = true;
+      if (p.type === 'floor') {
+        const fp = ray.ray.intersectPlane(floorPlane, new THREE.Vector3());
+        if (!fp) return;
+        fp.add(drag.off);
+        const m = p.r * 0.6;
+        g.position.x = THREE.MathUtils.clamp(fp.x, data.ROOM.x0 + m, data.ROOM.x1 - m);
+        g.position.z = THREE.MathUtils.clamp(fp.z, data.ROOM.z0 + m, 0.2);
+      } else {
+        const h = ray.intersectObjects(walls, false)[0];
+        if (!h) return;
+        const w = h.object.userData.wall;
+        const pt = h.point.clone();
+        if (w === drag.wall) pt.add(drag.woff);
+        const R = data.ROOM;
+        pt.y = THREE.MathUtils.clamp(pt.y, 0.5, R.h - 0.3);
+        pt.x = THREE.MathUtils.clamp(pt.x, R.x0 + 0.3, R.x1 - 0.3);
+        pt.z = THREE.MathUtils.clamp(pt.z, R.z0 + 0.3, 0.6);
+        setWallPose(p, w, [pt.x, pt.y, pt.z]);
+      }
+      canvas.style.cursor = 'grabbing';
+    },
+    up(e) {
+      if (!drag || e.pointerId !== drag.id) return;
+      const p = drag.p, moved = drag.moved;
+      drag = null;
+      canvas.style.cursor = '';
+      if (!eyeMode) controls.enabled = true;
+      if (moved) { moves++; check(p); }
+    },
+    key(e) {
+      if (e.key === 'q' || e.key === 'Q') rotateSel(1);
+      if (e.key === 'e' || e.key === 'E') rotateSel(-1);
+      if (e.key === ' ') { e.preventDefault(); this.eye(); }
+    },
+    update(dt, t) {
+      for (const o of wallItems) o.visible = wallVisible(o.userData.onWall);
+      for (const p of pieces) if (p.type === 'wall') p.group.visible = wallVisible(p.wall);
+      for (const p of pieces) {
+        const g = p.group;
+        if (p.type === 'floor') g.rotation.y += (p.targetRot - g.rotation.y) * Math.min(1, dt * 14);
+        if (p.locked && p.snapT < 1) {
+          p.snapT = Math.min(1, p.snapT + dt * 3);
+          g.position.lerpVectors(p.snapFrom, p.home.pos, 1 - (1 - p.snapT) ** 3);
+          if (p.snapT >= 1 && p.type === 'wall') setWallPose(p, p.home.wall, [p.home.pos.x, p.home.pos.y, p.home.pos.z]);
+        }
+        const gl = g.userData.glow;
+        if (gl.value > 0) gl.value = Math.max(0, gl.value - dt * 1.2);
+      }
+      if (sel) sel.group.userData.hl.value = 0.7 + 0.3 * Math.sin(t * 6);
+      if (ghost) {
+        ghost.userData.t += dt;
+        ghost.userData.mat.opacity = 0.45 * (0.6 + 0.4 * Math.sin(ghost.userData.t * 8)) * Math.max(0, 1 - ghost.userData.t / 3);
+        if (ghost.userData.t > 3) { scene.remove(ghost); ghost = null; }
+      }
+    },
+    exit() { select(null); showFrame(false); if (ghost) scene.remove(ghost); ghost = null; scene.remove(root); },
+  };
+}
+
+/* =========================================================
+ * レベル2：星月夜
+ * ========================================================= */
+let starryPaint = null;
+async function loadStarry() {
+  if (starryPaint) return starryPaint;
+  showLoading(true, '星月夜を描いています…');
+  starryPaint = await paintStarry((f) => setLoad(f, ['空のうねり', '星と月', '丘', '村と教会', '糸杉'][Math.min(4, (f * 5) | 0)] + ' を描いています'));
+  const th = $('thumb-starry');
+  th.style.backgroundImage = `url(${starryPaint.preview.toDataURL('image/jpeg', 0.8)})`;
+  th.classList.add('has-img');
+  showLoading(false);
+  return starryPaint;
+}
+
+function starryLevel(painted) {
+  const S = buildStarry(painted, (Math.random() * 1e9) | 0);
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x070a16);
+  scene.add(S.root);
+  // 遠景のちり（手がかりにならない程度の雰囲気）
+  const dust = new THREE.BufferGeometry();
+  const dp = [];
+  for (let i = 0; i < 600; i++) { const v = new THREE.Vector3().randomDirection().multiplyScalar(90 + Math.random() * 60); dp.push(v.x, v.y, v.z); }
+  dust.setAttribute('position', new THREE.Float32BufferAttribute(dp, 3));
+  scene.add(new THREE.Points(dust, new THREE.PointsMaterial({ color: 0x8090c0, size: 0.6, sizeAttenuation: true })));
+  frameAspect = SW / SH;
+
+  const start = new THREE.Vector3().setFromSphericalCoords(S.D * 1.6, THREE.MathUtils.degToRad(55), S.az + Math.PI * (0.75 + Math.random() * 0.5));
+  view.fov = 55; view.updateProjectionMatrix();
+  view.position.copy(start);
+  controls.target.set(0, 0, 0);
+  controls.enablePan = false; controls.minDistance = 6; controls.maxDistance = 75;
+  controls.minPolarAngle = 0.05; controls.maxPolarAngle = Math.PI - 0.05;
+  controls.enabled = true; controls.update();
+
+  let won = false, hints = 0, orb = null, best = 0;
+  const t0 = performance.now();
+  $('hud-name').textContent = 'Ⅱ 星月夜';
+  $('hud-help').textContent = 'ドラッグで回り込み、ホイール / ピンチで前後に動いて、破片が一枚の絵に揃う一点を探そう。手前の糸杉と奥の空の「ずれ」が手がかり。';
+  $('btn-eye').textContent = '手がかり';
+  $('chips').innerHTML = '';
+  $('rotate').classList.add('hidden');
+  $('meter').classList.remove('hidden');
+
+  function win() {
+    won = true;
+    sfx.win();
+    const quat = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(S.eye, new THREE.Vector3(), new THREE.Vector3(0, 1, 0)));
+    flyTo(S.eye, quat, frameFov(S.cam.fov), 1.6, () => {
+      showFrame(true);
+      S.glow.value = 1;
+      const sec = Math.round((performance.now() - t0) / 1000);
+      $('win-title').textContent = '完成 ― 星月夜';
+      $('win-text').textContent = `${Math.floor(sec / 60)}分${sec % 60}秒・ヒント ${hints} 回。奥行き 13〜50 の間に散らばった破片が、この一点でだけ一枚の夜空になります。`;
+      $('win').classList.remove('hidden');
+    });
+  }
+
+  return {
+    S,
+    eye() {
+      // 手がかり：画家の目の方角に一瞬光る道しるべ
+      if (won || orb) return;
+      hints++;
+      orb = new THREE.Mesh(new THREE.SphereGeometry(0.5, 16, 12), new THREE.MeshBasicMaterial({ color: 0xffd36a, transparent: true }));
+      orb.position.copy(S.eye).multiplyScalar(hints > 1 ? 1 : 1.9);
+      orb.userData.t = 0;
+      scene.add(orb);
+      toast(hints > 1 ? '光の点に立てば、絵が揃う' : '光の方向のどこかに、画家は立っていた');
+    },
+    hint() {
+      toast(['糸杉は一番手前、空は一番奥。手前と奥がずれる方向は「回り込みが足りない」合図', '月は右上、糸杉は左下。その配置に見える方角へ', '方向が合ったら、ホイールで前後に。手前の層ほど大きく動きます'][(hints++) % 3], 4200);
+    },
+    look() { $('win').classList.add('hidden'); },
+    resize() { if (won && !tween) { view.fov = frameFov(S.cam.fov); view.updateProjectionMatrix(); } },
+    update(dt, t) {
+      if (orb) {
+        orb.userData.t += dt;
+        orb.material.opacity = Math.max(0, 1 - orb.userData.t / 3) * (0.6 + 0.4 * Math.sin(t * 10));
+        if (orb.userData.t > 3) { scene.remove(orb); orb = null; }
+      }
+      if (S.glow.value > 0) S.glow.value = Math.max(0, S.glow.value - dt * 0.8);
+      if (won) return;
+      const d = view.position.distanceTo(S.eye);
+      const score = 0.65 * Math.exp(-d / 6) + 0.35 * Math.max(0, 1 - d / 80);
+      best = Math.max(best, score);
+      $('meter-bar').style.width = `${(score * 100).toFixed(1)}%`;
+      $('meter-val').textContent = `${Math.round(score * 100)}%`;
+      if (d < 1.3 && !tween) win();
+    },
+    exit() { showFrame(false); scene.remove(S.root); S.root.traverse((m) => m.geometry?.dispose()); $('meter').classList.add('hidden'); },
+  };
+}
+
+/* ---------- 画面遷移 ---------- */
+async function start(name) {
+  level?.exit?.();
+  level = null;
+  $('win').classList.add('hidden');
+  $('menu').classList.add('hidden');
+  try {
+    if (name === 'bedroom') level = bedroomLevel(await loadBedroom());
+    else level = starryLevel(await loadStarry());
+    level.name = name;
+    $('hud').classList.remove('hidden');
+  } catch (err) {
+    console.error(err);
+    showLoading(true, '描画に失敗しました：' + err.message);
+  }
+}
+function toMenu() {
+  level?.exit?.(); level = null;
+  scene = new THREE.Scene();
+  $('hud').classList.add('hidden'); $('win').classList.add('hidden');
+  $('menu').classList.remove('hidden');
+}
+
+document.querySelectorAll('.card').forEach((c) => c.addEventListener('click', () => start(c.dataset.level)));
+$('btn-menu').onclick = toMenu;
+$('btn-eye').onclick = () => level?.eye?.();
+$('btn-hint').onclick = () => level?.hint?.();
+$('btn-rl').onclick = () => level?.rotate?.(1);
+$('btn-rr').onclick = () => level?.rotate?.(-1);
+$('win-menu').onclick = toMenu;
+$('win-again').onclick = () => start(level?.name ?? 'bedroom');
+$('win-look').onclick = () => level?.look?.();
+
+addEventListener('resize', () => {
+  renderer.setSize(innerWidth, innerHeight, false);
+  view.aspect = innerWidth / innerHeight; view.updateProjectionMatrix();
+  level?.resize?.();
+});
+
+const clock = new THREE.Clock();
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(0.05, clock.getDelta());
+  const t = clock.elapsedTime;
+  stepTween(dt);
+  if (controls.enabled && !tween) controls.update();
+  level?.update?.(dt, t);
+  renderer.render(scene, view);
+});
+
+// デバッグ・テスト用
+window.__gogh = { start, get level() { return level; }, view, controls, THREE };

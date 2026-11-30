@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ゴッホの部屋 ― 3D絵画パズル</title>
+<meta name="description" content="ゴッホの絵を3D空間に起こし、ただ一つの「画家の視点」で絵を元通りにする3Dパズル。">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.min.js", "three/addons/": "./vendor/addons/" } }
+</script>
+</head>
+<body>
+<canvas id="gl"></canvas>
+
+<div id="frame" class="hidden"></div>
+
+<section id="menu">
+  <div class="menu-inner">
+    <p class="eyebrow">3D PAINTING PUZZLE</p>
+    <h1>ゴッホの部屋</h1>
+    <p class="lead">絵の遠近法から空間を起こし、絵の具をその空間に<strong>投げ返し</strong>ました。<br>
+      絵が元通りに見えるのは、世界でただ一点 ―― 画家が立っていた場所からだけ。</p>
+    <div class="cards">
+      <button class="card" data-level="bedroom">
+        <div class="thumb" id="thumb-bedroom"><span>Ⅰ</span></div>
+        <div class="card-body">
+          <h2>アルルの寝室 <small>1888</small></h2>
+          <p>部屋は元通り。でも家具と額縁が散らかっています。<br>ドラッグで動かし、回転させ、絵の通りに戻してください。</p>
+          <span class="tag">難易度 ★★☆</span>
+        </div>
+      </button>
+      <button class="card" data-level="starry">
+        <div class="thumb" id="thumb-starry"><span>Ⅱ</span></div>
+        <div class="card-body">
+          <h2>星月夜 <small>1889</small></h2>
+          <p>夜空は数百の破片となって奥行きの中に散らばっています。<br>破片が一枚の絵に揃う「画家の目」を探してください。</p>
+          <span class="tag">難易度 ★★★</span>
+        </div>
+      </button>
+    </div>
+    <p class="note">※ 原画はパブリックドメインですが、本作の絵は原画の構図をもとに筆致シミュレーションで毎回その場で描き起こしたオマージュです。</p>
+  </div>
+</section>
+
+<section id="loading" class="hidden">
+  <div class="load-inner">
+    <p id="load-text">筆を走らせています…</p>
+    <div class="bar"><div id="load-bar"></div></div>
+    <p id="load-sub" class="sub"></p>
+  </div>
+</section>
+
+<section id="hud" class="hidden">
+  <header class="hud-top">
+    <div class="hud-title">
+      <h3 id="hud-name"></h3>
+      <p id="hud-help"></p>
+    </div>
+    <div class="hud-btns">
+      <button id="btn-eye" class="btn primary">画家の目</button>
+      <button id="btn-hint" class="btn">ヒント</button>
+      <button id="btn-menu" class="btn ghost">メニュー</button>
+    </div>
+  </header>
+  <div id="rotate" class="rotate hidden">
+    <button id="btn-rl" class="btn round" aria-label="左に回す">⟲</button>
+    <span id="sel-name"></span>
+    <button id="btn-rr" class="btn round" aria-label="右に回す">⟳</button>
+  </div>
+  <div id="meter" class="meter hidden">
+    <span>一致度</span>
+    <div class="bar"><div id="meter-bar"></div></div>
+    <b id="meter-val">0%</b>
+  </div>
+  <footer id="chips" class="chips"></footer>
+</section>
+
+<div id="toast" class="toast"></div>
+
+<section id="win" class="hidden">
+  <div class="win-inner">
+    <h2 id="win-title">完成</h2>
+    <p id="win-text"></p>
+    <div class="win-btns">
+      <button id="win-look" class="btn">しばらく眺める</button>
+      <button id="win-again" class="btn">もう一度</button>
+      <button id="win-menu" class="btn primary">メニューへ</button>
+    </div>
+  </div>
+</section>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
