@@ -157,26 +157,73 @@ function bedroomLevel(data) {
   scene = new THREE.Scene();
   scene.background = new THREE.Color(0x15110e);
   scene.add(root);
+  // 散らばった先を先に決めておき、最初は正解の配置（＝絵）を見せる
   scatter(pieces, (Math.random() * 1e9) | 0);
-  pieces.forEach((p) => { p.targetRot = p.group.rotation.y; p.group.userData.hl.value = 0; p.group.userData.glow.value = 0; });
+  const outro = pieces.map((p) => ({ p, pos: p.group.position.clone(), quat: p.group.quaternion.clone(), wall: p.wall, rot: p.group.rotation.y, landed: false }));
+  pieces.forEach((p) => {
+    if (p.type === 'wall') setWallPose(p, p.home.wall, [p.home.pos.x, p.home.pos.y, p.home.pos.z]);
+    else { p.group.position.copy(p.home.pos); p.group.rotation.y = p.home.rot; }
+    p.group.updateMatrixWorld(true);
+    p.targetRot = p.home.rot; p.homeQuat = p.group.quaternion.clone();
+    p.group.userData.hl.value = 0; p.group.userData.glow.value = 0;
+  });
   frameAspect = PW / PH;
 
-  const freePose = { pos: new THREE.Vector3(3.6, 4.2, 3.4), target: new THREE.Vector3(0, 0.6, -2.0) };
-  view.fov = 55; view.updateProjectionMatrix();
-  view.position.copy(freePose.pos);
+  const freePose = { pos: new THREE.Vector3(0.6, 4.4, 4.3), target: new THREE.Vector3(0, 0.7, -1.7) };
+  const lookQuat = (pos, target) => new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(pos, target, new THREE.Vector3(0, 1, 0)));
   controls.target.copy(freePose.target);
   controls.enablePan = true; controls.minDistance = 0.8; controls.maxDistance = 12;
   controls.minPolarAngle = 0; controls.maxPolarAngle = Math.PI * 0.49;
-  controls.enabled = true; controls.update();
+  controls.enabled = false;
+  view.position.copy(cam.position); view.quaternion.copy(cam.quaternion);
+  view.fov = frameFov(cam.fov); view.updateProjectionMatrix();
+  showFrame(true);
+  let intro = { phase: 'show', t: 0 };
+  toast('これが本来の《寝室》。よく覚えておいて…', 2600);
+
+  function startScatter() {
+    if (!intro || intro.phase !== 'show') return;
+    intro = { phase: 'scatter', t: 0 };
+    showFrame(false);
+    sfx.scatter();
+    flyTo(freePose.pos, lookQuat(freePose.pos, freePose.target), 55, 1.9, () => { controls.target.copy(freePose.target); controls.enabled = true; controls.update(); });
+  }
+  function stepIntro(dt) {
+    intro.t += dt;
+    if (intro.phase === 'show') { if (intro.t > 2.8) startScatter(); return; }
+    let all = true;
+    outro.forEach((o, i) => {
+      const k = THREE.MathUtils.clamp((intro.t - 0.15 - i * 0.09) / 1.1, 0, 1);
+      const e = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
+      const g = o.p.group;
+      g.position.lerpVectors(o.p.home.pos, o.pos, e);
+      g.position.y += Math.sin(Math.PI * k) * (o.p.type === 'floor' ? 0.9 : 0.35);
+      g.quaternion.slerpQuaternions(o.p.homeQuat, o.quat, e);
+      o.p.targetRot = g.rotation.y;
+      if (k >= 1 && !o.landed) { o.landed = true; sfx[o.p.type === 'floor' ? 'drop' : 'hang'](); }
+      if (k < 1) all = false;
+    });
+    if (all && !tween) {
+      outro.forEach((o) => {
+        if (o.p.type === 'wall') setWallPose(o.p, o.wall, [o.pos.x, o.pos.y, o.pos.z]);
+        else { o.p.group.position.copy(o.pos); o.p.group.rotation.set(0, o.rot, 0); }
+        o.p.targetRot = o.rot;
+      });
+      intro = null;
+      startTime = performance.now();
+      sound.clock(true);
+      toast('さあ、元通りに。摘むと正しい向きになります');
+    }
+  }
 
   const walls = shell.children.filter((m) => m.userData.wall);
   const floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
-  const startTime = performance.now();
+  let startTime = performance.now();
   let moves = 0, hints = 0, sel = null, drag = null, hover = null, eyeMode = false, won = false;
   let ghost = null;
 
   $('hud-name').textContent = 'Ⅰ アルルの寝室';
-  $('hud-help').textContent = '家具や額縁をドラッグで動かし、⟲⟳（Q / E キー）で回して、絵の通りに戻そう。空いた所をドラッグで視点を回転。迷ったら「画家の目」で絵を覗いてみて。';
+  $('hud-help').textContent = '摘むと正しい向きに。正しい場所へ近づけるとピタッとはまります。重なり合う物は奥から順に（薄い名札はまだ置けない物）。空いた所をドラッグで視点を回転。迷ったら「画家の目」（Space）。';
   $('btn-eye').textContent = '画家の目';
   $('meter').classList.add('hidden');
 
@@ -185,8 +232,10 @@ function bedroomLevel(data) {
     chips.innerHTML = '';
     for (const p of pieces) {
       const c = document.createElement('span');
-      c.className = 'chip' + (p.locked ? ' done' : '') + (p === sel ? ' sel' : '');
+      const wait = !p.locked && blockers(p).length > 0;
+      c.className = 'chip' + (p.locked ? ' done' : '') + (p === sel ? ' sel' : '') + (wait ? ' wait' : '');
       c.textContent = p.name;
+      if (wait) c.title = `先に：${blockers(p).map((q) => q.name).join('、')}`;
       chips.appendChild(c);
     }
     const done = pieces.filter((p) => p.locked).length;
@@ -196,9 +245,6 @@ function bedroomLevel(data) {
     if (sel) sel.group.userData.hl.value = 0;
     sel = p;
     if (sel) sel.group.userData.hl.value = 1;
-    const showRot = sel && sel.type === 'floor';
-    $('rotate').classList.toggle('hidden', !showRot);
-    if (sel) $('sel-name').textContent = sel.name;
     renderChips();
   }
   renderChips();
@@ -211,19 +257,26 @@ function bedroomLevel(data) {
   }
   const pickables = () => pieces.filter((p) => !p.locked && p.group.visible).flatMap((p) => { const a = []; p.group.traverse((m) => m.isMesh && a.push(m)); return a; });
 
-  function angleDiff(a, b) { let d = (a - b) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return Math.abs(d); }
-
+  function blockers(p) { return p.after.filter((q) => !q.locked); }
+  let orderToastAt = 0;
   function check(p) {
     if (p.locked) return true;
     const g = p.group;
     let ok = false, near = false;
     if (p.type === 'floor') {
       const d = Math.hypot(g.position.x - p.home.pos.x, g.position.z - p.home.pos.z);
-      near = d < 0.3;
-      ok = near && angleDiff(p.targetRot, p.home.rot) < 0.02;
+      ok = near = d < 0.32;
     } else {
-      near = p.wall === p.home.wall && g.position.distanceTo(p.home.pos) < 0.24;
-      ok = near;
+      ok = near = p.wall === p.home.wall && g.position.distanceTo(p.home.pos) < 0.28;
+    }
+    if (near && blockers(p).length) {
+      // 奥にあるものが先。手前のものはまだはまらない
+      if (performance.now() - orderToastAt > 2500) {
+        orderToastAt = performance.now();
+        toast(`場所はここ。でも先に奥の「${blockers(p).map((q) => q.name).join('」「')}」を置こう`, 3000);
+        sfx.near();
+      }
+      return false;
     }
     if (ok) {
       p.locked = true;
@@ -237,19 +290,10 @@ function bedroomLevel(data) {
       toast(left ? `「${p.name}」がぴたりと収まった（残り ${left}）` : 'すべて元の場所へ！');
       renderChips();
       if (!left) setTimeout(win, 900);
-    } else if (near && p.type === 'floor') {
-      toast('場所はこのあたり…でも向きが違うようだ');
-      sfx.near();
     }
     return ok;
   }
 
-  function rotateSel(dir) {
-    if (!sel || sel.type !== 'floor' || sel.locked) return;
-    sel.targetRot += dir * Math.PI / 12; moves++; sfx.rot();
-    clearTimeout(sel.rotTimer);
-    const p = sel; p.rotTimer = setTimeout(() => check(p), 350);
-  }
 
   function eyePose() {
     return { pos: cam.position.clone(), quat: cam.quaternion.clone(), fov: frameFov(cam.fov) };
@@ -276,7 +320,8 @@ function bedroomLevel(data) {
   }
 
   function hint() {
-    const rest = pieces.filter((p) => !p.locked);
+    const all = pieces.filter((p) => !p.locked);
+    const rest = all.filter((p) => !blockers(p).length);
     if (!rest.length || ghost) return;
     const p = rest[(Math.random() * rest.length) | 0];
     hints++;
@@ -304,7 +349,9 @@ function bedroomLevel(data) {
   function win() {
     won = true;
     select(null);
-    sfx.win();
+    sound.clock(false);
+    sfx.bong();
+    setTimeout(() => sfx.win(), 900);
     if (!eyeMode) { eyeMode = true; freePose.pos.copy(view.position); freePose.target.copy(controls.target); }
     const e = eyePose();
     flyTo(e.pos, e.quat, e.fov, 2.2, () => {
@@ -318,9 +365,8 @@ function bedroomLevel(data) {
 
   return {
     data,
-    eye: () => (eyeMode ? exitEye() : enterEye()),
-    hint,
-    rotate: rotateSel,
+    eye: () => { if (intro) return startScatter(); eyeMode ? exitEye() : enterEye(); },
+    hint: () => { if (!intro) hint(); },
     look() {
       $('win').classList.add('hidden');
       won = false; eyeMode = true; exitEye();
@@ -328,12 +374,15 @@ function bedroomLevel(data) {
     },
     resize() { if (eyeMode && !tween) { view.fov = frameFov(cam.fov); view.updateProjectionMatrix(); } },
     down(e) {
+      if (intro) { e.stopImmediatePropagation(); startScatter(); return; }
       if (won || tween) return;
       const hit = pointerRay(e).intersectObjects(pickables(), false)[0];
       if (!hit) return;
       e.stopImmediatePropagation();
       const p = hit.object.userData.piece;
       select(p); sfx.pick();
+      // 摘んだ瞬間に正しい向きへ。床の家具は少し持ち上げる
+      if (p.type === 'floor') { p.targetRot = p.home.rot; p.group.position.y = 0.06; }
       canvas.setPointerCapture(e.pointerId);
       const fp = ray.ray.intersectPlane(floorPlane, new THREE.Vector3());
       drag = { p, id: e.pointerId, off: fp ? p.group.position.clone().sub(fp) : new THREE.Vector3(), wall: p.wall, woff: p.group.position.clone().sub(hit.point), moved: false };
@@ -370,6 +419,8 @@ function bedroomLevel(data) {
         setWallPose(p, w, [pt.x, pt.y, pt.z]);
       }
       canvas.style.cursor = 'grabbing';
+      // 正しい場所に近づいたら、その場でピタッとはまる
+      if (check(p)) { moves++; drag = null; canvas.style.cursor = ''; if (!eyeMode) controls.enabled = true; }
     },
     up(e) {
       if (!drag || e.pointerId !== drag.id) return;
@@ -377,19 +428,19 @@ function bedroomLevel(data) {
       drag = null;
       canvas.style.cursor = '';
       if (!eyeMode) controls.enabled = true;
+      if (p.type === 'floor' && !p.locked) p.group.position.y = 0;
       if (moved) { moves++; if (!check(p)) sfx[p.type === 'floor' ? 'drop' : 'hang'](); }
     },
     key(e) {
-      if (e.key === 'q' || e.key === 'Q') rotateSel(1);
-      if (e.key === 'e' || e.key === 'E') rotateSel(-1);
       if (e.key === ' ') { e.preventDefault(); this.eye(); }
     },
     update(dt, t) {
+      if (intro) stepIntro(dt);
       for (const o of wallItems) o.visible = wallVisible(o.userData.onWall);
       for (const p of pieces) if (p.type === 'wall') p.group.visible = wallVisible(p.wall);
       for (const p of pieces) {
         const g = p.group;
-        if (p.type === 'floor') g.rotation.y += (p.targetRot - g.rotation.y) * Math.min(1, dt * 14);
+        if (p.type === 'floor' && !intro) g.rotation.y += (p.targetRot - g.rotation.y) * Math.min(1, dt * 14);
         if (p.locked && p.snapT < 1) {
           p.snapT = Math.min(1, p.snapT + dt * 3);
           g.position.lerpVectors(p.snapFrom, p.home.pos, 1 - (1 - p.snapT) ** 3);
@@ -405,7 +456,7 @@ function bedroomLevel(data) {
         if (ghost.userData.t > 3) { scene.remove(ghost); ghost = null; }
       }
     },
-    exit() { select(null); showFrame(false); if (ghost) scene.remove(ghost); ghost = null; scene.remove(root); },
+    exit() { sound.clock(false); select(null); showFrame(false); if (ghost) scene.remove(ghost); ghost = null; scene.remove(root); },
   };
 }
 
@@ -438,25 +489,43 @@ function starryLevel(painted) {
   frameAspect = SW / SH;
 
   const start = new THREE.Vector3().setFromSphericalCoords(S.D * 1.6, THREE.MathUtils.degToRad(55), S.az + Math.PI * (0.75 + Math.random() * 0.5));
-  view.fov = 55; view.updateProjectionMatrix();
-  view.position.copy(start);
   controls.target.set(0, 0, 0);
   controls.enablePan = false; controls.minDistance = 6; controls.maxDistance = 75;
   controls.minPolarAngle = 0.05; controls.maxPolarAngle = Math.PI - 0.05;
-  controls.enabled = true; controls.update();
+  controls.enabled = false;
+  // 最初は画家の目から完成した絵を見せ、そこから離れて夜空を破片に崩す
+  const lookAtO = (pos) => new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(pos, new THREE.Vector3(), new THREE.Vector3(0, 1, 0)));
+  view.position.copy(S.eye); view.quaternion.copy(lookAtO(S.eye));
+  view.fov = frameFov(S.cam.fov); view.updateProjectionMatrix();
+  showFrame(true);
+  let intro = { t: 0, leaving: false };
+  toast('これが《星月夜》。この景色が見える一点を覚えて…', 2600);
+  function leaveEye() {
+    if (!intro || intro.leaving) return;
+    intro.leaving = true;
+    showFrame(false);
+    sfx.scatter();
+    flyTo(start, lookAtO(start), 55, 2.4, () => {
+      controls.enabled = true; controls.update();
+      intro = null; t0 = performance.now();
+      sound.clock(true);
+      toast('夜空は砕け散った。画家の目を探そう');
+    });
+  }
 
   let won = false, hints = 0, orb = null, best = 0;
-  const t0 = performance.now();
+  let t0 = performance.now();
   $('hud-name').textContent = 'Ⅱ 星月夜';
   $('hud-help').textContent = 'ドラッグで回り込み、ホイール / ピンチで前後に動いて、破片が一枚の絵に揃う一点を探そう。手前の糸杉と奥の空の「ずれ」が手がかり。';
   $('btn-eye').textContent = '手がかり';
   $('chips').innerHTML = '';
-  $('rotate').classList.add('hidden');
   $('meter').classList.remove('hidden');
 
   function win() {
     won = true;
-    sfx.winNight();
+    sound.clock(false);
+    sfx.bong();
+    setTimeout(() => sfx.winNight(), 900);
     const quat = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(S.eye, new THREE.Vector3(), new THREE.Vector3(0, 1, 0)));
     flyTo(S.eye, quat, frameFov(S.cam.fov), 1.6, () => {
       showFrame(true);
@@ -470,7 +539,9 @@ function starryLevel(painted) {
 
   return {
     S,
+    down(e) { if (intro) { e.stopImmediatePropagation(); leaveEye(); } },
     eye() {
+      if (intro) return leaveEye();
       // 手がかり：画家の目の方角に一瞬光る道しるべ
       if (won || orb) return;
       hints++;
@@ -493,6 +564,7 @@ function starryLevel(painted) {
         if (orb.userData.t > 3) { scene.remove(orb); orb = null; }
       }
       if (S.glow.value > 0) S.glow.value = Math.max(0, S.glow.value - dt * 0.8);
+      if (intro) { intro.t += dt; if (intro.t > 2.8) leaveEye(); return; }
       if (won) return;
       const d = view.position.distanceTo(S.eye);
       const score = 0.65 * Math.exp(-d / 6) + 0.35 * Math.max(0, 1 - d / 80);
@@ -502,7 +574,7 @@ function starryLevel(painted) {
       sound.proximity(score);
       if (d < 1.3 && !tween) win();
     },
-    exit() { showFrame(false); scene.remove(S.root); S.root.traverse((m) => m.geometry?.dispose()); $('meter').classList.add('hidden'); },
+    exit() { sound.clock(false); showFrame(false); scene.remove(S.root); S.root.traverse((m) => m.geometry?.dispose()); $('meter').classList.add('hidden'); },
   };
 }
 
@@ -540,8 +612,6 @@ $('btn-cheat').onclick = cheat;
 $('btn-menu').onclick = toMenu;
 $('btn-eye').onclick = () => level?.eye?.();
 $('btn-hint').onclick = () => level?.hint?.();
-$('btn-rl').onclick = () => level?.rotate?.(1);
-$('btn-rr').onclick = () => level?.rotate?.(-1);
 $('win-menu').onclick = toMenu;
 $('win-again').onclick = () => start(level?.name ?? 'bedroom');
 $('win-look').onclick = () => level?.look?.();

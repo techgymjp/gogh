@@ -311,7 +311,7 @@ export async function buildBedroom(renderer, onProgress) {
   });
 
   // 層ごとに：下絵を描く → 筆で塗る → 投影を焼き込む
-  const layers = [{ obj: shell, seed: 7, name: '部屋' }, ...pieces.map((p, i) => ({ obj: p.group, seed: 100 + i, name: p.name }))];
+  const layers = [{ obj: shell, seed: 7, name: '部屋' }, ...pieces.map((p, i) => ({ obj: p.group, seed: 100 + i, name: p.name, piece: p }))];
   const textures = [];
   const preview = document.createElement('canvas');
   preview.width = PW; preview.height = PH;
@@ -324,6 +324,7 @@ export async function buildBedroom(renderer, onProgress) {
       seed: L.seed,
       onProgress: (f) => onProgress?.((li + f) / layers.length, L.name),
     });
+    if (L.piece) { const m = new Uint8Array(PW * PH); for (let i = 0; i < m.length; i++) m[i] = guide.id[i] ? 1 : 0; L.piece.mask = m; }
     if (!res) continue;
     const tex = canvasTexture(res.canvas);
     textures.push(tex);
@@ -333,11 +334,31 @@ export async function buildBedroom(renderer, onProgress) {
   }
   root.add(shell);
   pieces.forEach((p) => { root.add(p.group); p.group.traverse((m) => { if (m.isMesh) m.userData.piece = p; }); });
+  computeOrder(pieces, cam);
   // 完成図（画家の目から見た一枚の絵）
   const done = renderGuide(renderer, root, cam, PW, PH);
   const im = pctx.createImageData(PW, PH); im.data.set(done.color); pctx.putImageData(im, 0, 0);
 
   return { root, cam, pieces, shell, textures, preview, ROOM };
+}
+
+/**
+ * 置く順番のルール：画家の目から見て重なっている2つのピースは、奥の方を先に置く。
+ * 重なっていなければ順番は自由。p.after = 先に置いておくべきピースの一覧
+ */
+function computeOrder(pieces, cam) {
+  const eye = cam.position;
+  const depth = (p) => new THREE.Box3().setFromObject(p.group).getCenter(new THREE.Vector3()).distanceTo(eye);
+  for (const p of pieces) { p.after = []; p.depth = depth(p); }
+  for (let i = 0; i < pieces.length; i++) for (let j = i + 1; j < pieces.length; j++) {
+    const a = pieces[i].mask, b = pieces[j].mask;
+    let n = 0;
+    for (let k = 0; k < a.length; k++) n += a[k] & b[k];
+    if (n < 150) continue;
+    const [far, near] = pieces[i].depth > pieces[j].depth ? [pieces[i], pieces[j]] : [pieces[j], pieces[i]];
+    near.after.push(far);
+  }
+  for (const p of pieces) delete p.mask;
 }
 
 /** 壁に掛けるピースの姿勢：group の +z が壁の法線（部屋の内側） */

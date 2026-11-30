@@ -64,6 +64,7 @@ class Sound {
     const nd = this.noise.getChannelData(0);
     for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
     this.play(this.want, true);
+    if (this.clockOn) { this.clockOn = false; this.clock(true); }
   }
 
   setMuted(m) {
@@ -253,6 +254,30 @@ class Sound {
     for (const n of [src, l]) { n.start(now); tr.nodes.push(n); }
   }
 
+  /** 古時計の振り子：1秒ごとに「チッ」「タッ」 */
+  clock(on) {
+    this.clockOn = on;
+    if (!on) { clearInterval(this.clockTimer); this.clockTimer = null; return; }
+    if (!this.ctx || this.clockTimer) return;
+    let next = this.ctx.currentTime + 0.1, k = 0;
+    this.clockTimer = setInterval(() => {
+      while (next < this.ctx.currentTime + 0.3) { if (!this.muted) this.tick(next, k++ % 2); next += 1.0; }
+    }, 100);
+  }
+  tick(t, tock) {
+    const c = this.ctx, out = this.sfxBus;
+    // 木の箱に響く金属音：短いノイズの打撃＋2つの共鳴
+    const bp = this.filter('bandpass', tock ? 1900 : 2600, 4), g = c.createGain();
+    bp.connect(g).connect(out);
+    g.gain.setValueAtTime(0.32, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
+    this.noiseSrc(t, 0.06, bp);
+    for (const [f, v, d] of [[tock ? 1150 : 1480, 0.1, 0.07], [tock ? 420 : 520, 0.12, 0.12]]) {
+      const og = c.createGain(); og.connect(out);
+      og.gain.setValueAtTime(v, t); og.gain.exponentialRampToValueAtTime(0.0001, t + d);
+      this.osc('sine', f, t, d, og);
+    }
+  }
+
   /** 星月夜：画家の目への近さ（0〜1） */
   proximity(s) {
     if (!this.prox || !this.ctx) return;
@@ -302,6 +327,15 @@ class Sound {
         [0.6, 1.05, 1.45, 1.7].forEach((o) => this.tabor(out, t + o, 0.18));
         break;
       }
+      case 'bong': { // 古時計の鐘（倍音がずれた金属の響き）
+        for (const [f, v, d] of [[196, 0.16, 4.5], [392, 0.1, 3.5], [466, 0.06, 3], [587, 0.06, 2.5], [784, 0.04, 2], [1046, 0.025, 1.5]]) {
+          const g = c.createGain(); g.connect(out);
+          g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(v, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+          this.osc('sine', f, t, d, g);
+        }
+        break;
+      }
+      case 'scatter': swish(t, 0.9, 300, 3000, 0.16); swish(t + 0.2, 0.7, 2000, 500, 0.1); break; // ばらける
       case 'winNight':
         [50, 57, 62, 66, 69, 74, 78, 81, 86, 90].forEach((m, i) => this.pluck(out, t + i * 0.06, m, 0.1, 3));
         [[78, 0.8, 0.5], [76, 1.3, 0.3], [74, 1.6, 2]].forEach(([m, o, d]) => this.fife(out, t + o, m, d, 0.07));
