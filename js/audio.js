@@ -99,8 +99,17 @@ class Sound {
     if (this.ctx.state === 'suspended') this.ctx.resume();
     if (this.started) return;
     this.started = true;
+    this.watchVisibility();
     this.play(this.want, true);
     if (this.clockOn) { this.clockOn = false; this.clock(true); }
+  }
+
+  watchVisibility() {
+    if (this.visWatch) return; this.visWatch = true;
+    document.addEventListener('visibilitychange', () => {
+      if (!this.ctx) return;
+      if (document.hidden) this.ctx.suspend(); else if (this.started) this.ctx.resume();
+    });
   }
 
   setMuted(m) {
@@ -178,9 +187,14 @@ class Sound {
     const c = this.ctx, now = c.currentTime;
     if (this.track) {
       const old = this.track;
-      old.bus.gain.setTargetAtTime(0.0001, now, 0.5);
-      clearInterval(old.timer);
-      setTimeout(() => { old.nodes.forEach((n) => { try { n.stop(); } catch { /* 停止済み */ } }); old.bus.disconnect(); }, 3000);
+      old.dead = true;
+      // 予定済みの音量変化（フェードイン）を取り消してからフェードアウト。止める時刻も音の時計で予約する
+      //（重い処理でタイマーが遅れても、前の曲が鳴り残らない）
+      old.bus.gain.cancelScheduledValues(now);
+      old.bus.gain.setValueAtTime(old.bus.gain.value, now);
+      old.bus.gain.linearRampToValueAtTime(0.0001, now + 1.2);
+      old.nodes.forEach((n) => { try { n.stop(now + 1.3); } catch { /* 停止済み */ } });
+      setTimeout(() => { try { old.bus.disconnect(); } catch { /* 切断済み */ } }, 3000);
     }
     const bus = c.createGain();
     bus.gain.setValueAtTime(0.0001, now);
@@ -194,9 +208,9 @@ class Sound {
     if (name === 'night') this.nightAmbience(tr); // 昼は音楽だけ
     const startBuf = () => {
       const buf = this.buffers?.[name];
-      if (this.track !== tr || !buf) return;
+      if (this.track !== tr || tr.dead || tr.src || !buf) return; // 同じ曲を二重に鳴らさない
       const src = c.createBufferSource(); src.buffer = buf; src.loop = true; src.connect(tr.music);
-      src.start(c.currentTime + 0.05); tr.nodes.push(src);
+      src.start(c.currentTime + 0.05); tr.nodes.push(src); tr.src = src;
     };
     this.track = tr;
     if (this.buffers?.[name]) startBuf(); else this.ready?.then(startBuf);
