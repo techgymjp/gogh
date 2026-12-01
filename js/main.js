@@ -250,6 +250,9 @@ function placeLevel(data, meta) {
   const free = !!data.free;
   renderer.outputColorSpace = free ? THREE.SRGBColorSpace : THREE.LinearSRGBColorSpace;
   setRealistic(!!data.realistic, !!data.night);
+  // その世界だけの空の照り返し（水面などに本物の空が映る）と、遠くのかすみ
+  if (data.envScene) { data.envTex ??= (() => { const pm = new THREE.PMREMGenerator(renderer); const t = pm.fromScene(data.envScene, 0.02, 0.1, 1000).texture; pm.dispose(); return t; })(); scene.environment = data.envTex; scene.environmentIntensity = data.envIntensity ?? 0.8; }
+  scene.fog = data.fog ?? null;
   if (free) {
     pivot.copy(data.freeTarget);
     playPos.copy(pivot).add(data.playOffset ?? new THREE.Vector3(0.9, 0.85, 1.9));
@@ -614,6 +617,7 @@ function placeLevel(data, meta) {
     },
     update(dt, t) {
       if (intro) stepIntro(dt);
+      data.update?.(dt, t);
       if (view.position.y < 0.15 && !tween) view.position.y = 0.15;
       const B = data.camBox;
       if (B && !tween) { // 部屋の外へは出ない

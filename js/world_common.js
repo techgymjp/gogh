@@ -384,17 +384,85 @@ export function blades(count, area, h, colors, seed, opt = {}) {
   return g;
 }
 
-/** 人のかたち（立ち姿）：服の色、頭、帽子（opt.hat）、スカート（opt.skirt） */
+/**
+ * 人のかたち（19世紀末の南仏の人々）。関節のある体：肩・肘・手、首・頭・髪。
+ * colors: [上着（胴）, 下（スカート・ズボン）, エプロンなど]
+ * opt: { skirt, hat（色：男の山高帽）, bonnet（色：女の白い頭巾）, apron（色）, pose: 'stand'|'walk'|'kneel'|'sit', armsForward, hold（手に持つ物の色） }
+ */
 export function personFigure(colors, h = 1.7, opt = {}) {
-  const g = new THREE.Group(); const s = h / 1.7;
-  const mat = (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.85 });
-  if (opt.skirt) { const sk = new THREE.Mesh(new THREE.ConeGeometry(0.3 * s, 0.95 * s, 18), mat(colors[1] ?? colors[0])); sk.position.y = 0.47 * s; sk.castShadow = true; g.add(sk); }
-  else for (const k of [-1, 1]) { const l = new THREE.Mesh(new THREE.CylinderGeometry(0.065 * s, 0.06 * s, 0.85 * s, 10), mat(colors[1] ?? '#2a2a34')); l.position.set(k * 0.09 * s, 0.42 * s, 0); l.castShadow = true; g.add(l); }
-  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.15 * s, 0.19 * s, 0.6 * s, 14), mat(colors[0])); torso.position.y = 1.15 * s; torso.castShadow = true; g.add(torso);
-  for (const k of [-1, 1]) { const a = new THREE.Mesh(new THREE.CylinderGeometry(0.045 * s, 0.04 * s, 0.58 * s, 8), mat(colors[0])); a.position.set(k * 0.21 * s, 1.12 * s, 0); a.rotation.z = k * 0.1; a.castShadow = true; g.add(a); }
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.11 * s, 16, 12), mat('#d8a888')); head.position.y = 1.58 * s; head.castShadow = true; g.add(head);
-  if (opt.hat) { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.17 * s, 0.17 * s, 0.015 * s, 16), mat(opt.hat)); b.position.y = 1.67 * s; g.add(b); const t = new THREE.Mesh(new THREE.CylinderGeometry(0.1 * s, 0.11 * s, 0.12 * s, 14), mat(opt.hat)); t.position.y = 1.73 * s; g.add(t); }
-  if (opt.bonnet) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.13 * s, 14, 8, 0, 6.29, 0, 1.6), mat(opt.bonnet)); b.position.y = 1.6 * s; g.add(b); }
+  const S = h / 1.7;
+  const g = new THREE.Group();
+  const mat = (c, r = 0.85) => new THREE.MeshStandardMaterial({ color: c, roughness: r });
+  const skin = mat('#d9a888', 0.6), hair = mat(opt.hair ?? '#3a2a1e', 0.7), top = mat(colors[0]), low = mat(colors[1] ?? '#2a2a34'), shoe = mat('#2a201a', 0.6);
+  const add = (parent, mesh) => { mesh.castShadow = true; mesh.receiveShadow = true; parent.add(mesh); return mesh; };
+  const lathe = (pts, m, folds = 0, foldAmp = 0) => {
+    const geo = new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r * S, y * S)), 28);
+    if (folds) { const p = geo.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), y = p.getY(i); const a = Math.atan2(z, x), k = 1 + Math.sin(a * folds) * foldAmp * (1 - y / (pts[pts.length - 1][1] * S)); p.setX(i, x * k); p.setZ(i, z * k); } geo.computeVertexNormals(); }
+    return new THREE.Mesh(geo, m);
+  };
+  const cap = (r, len, m) => new THREE.Mesh(new THREE.CapsuleGeometry(r * S, len * S, 6, 12), m);
+  const pose = opt.pose ?? 'stand';
+  const kneel = pose === 'kneel', sit = pose === 'sit';
+  const hipY = kneel ? 0.42 : sit ? 0.5 : 0.9;
+
+  // ---- 下半身 ----
+  if (opt.skirt) {
+    if (kneel) add(g, lathe([[0, 0], [0.42, 0], [0.44, 0.04], [0.34, 0.2], [0.2, 0.4], [0.15, 0.45]], low, 9, 0.06)).position.y = 0.0;
+    else add(g, lathe([[0, 0.02], [0.33, 0.02], [0.34, 0.06], [0.27, 0.4], [0.19, 0.75], [0.15, 0.92], [0, 0.92]], low, 11, 0.05));
+    if (opt.apron) { const ap = add(g, new THREE.Mesh(new THREE.CylinderGeometry(0.2 * S, (kneel ? 0.36 : 0.3) * S, (kneel ? 0.36 : 0.7) * S, 16, 1, true, -0.9, 1.8), mat(opt.apron))); ap.position.y = (kneel ? 0.24 : 0.5) * S; ap.material.side = THREE.DoubleSide; }
+    if (!kneel) for (const k of [-1, 1]) { const sh = add(g, new THREE.Mesh(new THREE.SphereGeometry(0.05 * S, 10, 8), shoe)); sh.scale.set(1, 0.6, 1.8); sh.position.set(k * 0.08 * S, 0.03 * S, 0.06 * S); }
+  } else {
+    for (const k of [-1, 1]) {
+      const thigh = new THREE.Group(); thigh.position.set(k * 0.1 * S, hipY * S, 0); g.add(thigh);
+      if (sit) thigh.rotation.x = -Math.PI / 2; else if (pose === 'walk') thigh.rotation.x = k * 0.3;
+      add(thigh, cap(0.075, 0.3, low)).position.y = -0.22 * S;
+      const knee = new THREE.Group(); knee.position.y = -0.44 * S; thigh.add(knee);
+      if (sit) knee.rotation.x = Math.PI / 2; else if (pose === 'walk') knee.rotation.x = k > 0 ? 0.25 : 0;
+      add(knee, cap(0.06, 0.32, low)).position.y = -0.22 * S;
+      const sh = add(knee, new THREE.Mesh(new THREE.SphereGeometry(0.06 * S, 10, 8), shoe)); sh.scale.set(1, 0.6, 1.9); sh.position.set(0, -0.44 * S, 0.05 * S);
+    }
+  }
+  // ---- 上半身（腰を支点に前へ傾けられる） ----
+  const waist = new THREE.Group(); waist.position.y = (opt.skirt ? (kneel ? 0.42 : 0.9) : hipY) * S; g.add(waist);
+  waist.rotation.x = opt.lean ?? (kneel ? 0.55 : 0);
+  const coat = opt.skirt
+    ? lathe([[0.13, 0], [0.14, 0.08], [0.165, 0.25], [0.17, 0.36], [0.13, 0.48], [0.07, 0.52], [0, 0.52]], top)
+    : lathe([[0.21, -0.18], [0.18, 0], [0.17, 0.2], [0.2, 0.42], [0.15, 0.52], [0.07, 0.56], [0, 0.56]], top);
+  add(waist, coat);
+  if (!opt.skirt) { const shirt = add(waist, new THREE.Mesh(new THREE.BoxGeometry(0.08 * S, 0.2 * S, 0.02 * S), mat('#f0ece0'))); shirt.position.set(0, 0.42 * S, 0.16 * S); }
+  // 首と頭
+  add(waist, new THREE.Mesh(new THREE.CylinderGeometry(0.045 * S, 0.05 * S, 0.1 * S, 10), skin)).position.y = 0.57 * S;
+  const head = new THREE.Group(); head.position.y = 0.72 * S; waist.add(head);
+  head.rotation.x = kneel ? -0.35 : 0;
+  const skull = add(head, new THREE.Mesh(new THREE.SphereGeometry(0.105 * S, 20, 16), skin)); skull.scale.set(0.92, 1.12, 1.0);
+  const nose = add(head, new THREE.Mesh(new THREE.ConeGeometry(0.018 * S, 0.05 * S, 8), skin)); nose.rotation.x = Math.PI / 2; nose.position.set(0, -0.005 * S, 0.105 * S);
+  for (const k of [-1, 1]) { const e = add(head, new THREE.Mesh(new THREE.SphereGeometry(0.012 * S, 8, 6), mat('#2a1e18', 0.4))); e.position.set(k * 0.036 * S, 0.025 * S, 0.092 * S); }
+  const hairCap = add(head, new THREE.Mesh(new THREE.SphereGeometry(0.11 * S, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.55), hair)); hairCap.scale.set(0.95, 1.12, 1.02); hairCap.position.set(0, 0.012 * S, -0.012 * S);
+  if (opt.skirt && !opt.bonnet) { const bun = add(head, new THREE.Mesh(new THREE.SphereGeometry(0.05 * S, 10, 8), hair)); bun.position.set(0, 0.04 * S, -0.1 * S); }
+  if (opt.bonnet) { // 白い頭巾（コワフ）
+    // 頭の後ろ半分を包む小さな白い頭巾（顔は見える）と、うなじに垂れる布
+    const coif = add(head, new THREE.Mesh(new THREE.SphereGeometry(0.112 * S, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), mat(opt.bonnet, 0.9))); coif.scale.set(0.98, 1.05, 1.0); coif.rotation.x = -0.75; coif.position.set(0, 0.02 * S, -0.03 * S);
+    const lap = add(head, new THREE.Mesh(new THREE.PlaneGeometry(0.16 * S, 0.1 * S), new THREE.MeshStandardMaterial({ color: opt.bonnet, roughness: 0.9, side: THREE.DoubleSide }))); lap.position.set(0, -0.07 * S, -0.09 * S); lap.rotation.x = 0.3;
+  }
+  if (opt.hat) { // 山高帽
+    const hm = mat(opt.hat, 0.5);
+    add(head, new THREE.Mesh(new THREE.CylinderGeometry(0.17 * S, 0.17 * S, 0.012 * S, 24), hm)).position.y = 0.075 * S;
+    const crown = add(head, new THREE.Mesh(new THREE.SphereGeometry(0.11 * S, 18, 12, 0, Math.PI * 2, 0, Math.PI / 2), hm)); crown.scale.set(1, 1.05, 1.08); crown.position.y = 0.08 * S;
+  }
+  // 腕：肩→肘→手
+  for (const k of [-1, 1]) {
+    const shoulder = new THREE.Group(); shoulder.position.set(k * 0.19 * S, 0.47 * S, 0); waist.add(shoulder);
+    add(shoulder, new THREE.Mesh(new THREE.SphereGeometry(0.05 * S, 12, 10), top));
+    const fwd = opt.armsForward ?? (kneel ? 1.1 : 0);
+    shoulder.rotation.set(-fwd, 0, k * (fwd ? 0.18 : 0.12));
+    add(shoulder, cap(0.05, 0.2, top)).position.y = -0.15 * S;
+    const elbow = new THREE.Group(); elbow.position.y = -0.3 * S; shoulder.add(elbow);
+    elbow.rotation.x = -(opt.bend ?? (kneel ? 0.5 : 0.15));
+    const sleeveCol = opt.skirt && opt.rolled !== false ? skin : top; // 洗濯女は袖をまくる
+    add(elbow, cap(0.042, 0.19, sleeveCol)).position.y = -0.13 * S;
+    const hand = add(elbow, new THREE.Mesh(new THREE.SphereGeometry(0.04 * S, 10, 8), skin)); hand.scale.set(0.8, 1.2, 0.5); hand.position.y = -0.29 * S;
+    if (opt.hold && k === 1) { const cloth = add(elbow, new THREE.Mesh(new THREE.PlaneGeometry(0.35 * S, 0.45 * S, 4, 4), new THREE.MeshStandardMaterial({ color: opt.hold, roughness: 0.9, side: THREE.DoubleSide }))); cloth.position.set(-0.17 * S, -0.48 * S, 0.02 * S); const pp = cloth.geometry.attributes.position; for (let i = 0; i < pp.count; i++) pp.setZ(i, Math.sin(pp.getY(i) * 20) * 0.02); cloth.geometry.computeVertexNormals(); }
+  }
   return g;
 }
 

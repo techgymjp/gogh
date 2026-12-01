@@ -35,8 +35,9 @@ function stoneMaterial(seed, rx = 4, ry = 1) {
 
 function waterMaterial() {
   const n = noiseCanvas(512, 401, [[16, 0.4], [32, 0.3], [64, 0.3]]);
-  const col = colorize(n, [[0, '#1e4a86'], [0.5, '#2e64a4'], [0.75, '#4a84c0'], [1, '#8ab8e0']]);
-  return new THREE.MeshPhysicalMaterial({ map: tex(col, 3, 10), normalMap: normalMap(n, 1.2, 3, 10), roughness: 0.08, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.05 });
+  const col = colorize(n, [[0, '#1a4060'], [0.5, '#24587a'], [0.75, '#30708e'], [1, '#4a8aa4']]);
+  const fine = noiseCanvas(512, 402, [[32, 0.3], [64, 0.35], [128, 0.35]]);
+  return new THREE.MeshPhysicalMaterial({ map: tex(col, 3, 10), normalMap: normalMap(fine, 2.2, 4, 14), normalScale: new THREE.Vector2(0.6, 0.6), roughness: 0.04, metalness: 0.0, clearcoat: 1, clearcoatRoughness: 0.02, envMapIntensity: 1.2 });
 }
 
 /**
@@ -153,32 +154,96 @@ function poplars(only = -1) {
 
 function washers(only = -1) {
   const g = new THREE.Group();
-  const cols = [['#e8703a', '#2a4a8a'], ['#3a5aa8', '#e0d8c0'], ['#f0ecd8', '#c83a2a'], ['#c83a2a', '#3a5aa8']];
-  [[0, 0, 0, 0.3], [0.8, 0.1, 0.3, 0.42], [1.6, 0.05, 0.5, 0.36], [-0.8, -0.2, 0.8, 0.25]].forEach(([x, y, z, lean], i) => {
+  // 19世紀末の洗濯女：長いスカートとエプロン、白い頭巾、袖をまくり、水際にひざまずいて洗う
+  const people = [
+    { pos: [0, 0, 0], cols: ['#3a5aa8', '#2a3a6a'], apron: '#f0e8d8', lean: 0.75 },
+    { pos: [0.85, 0.05, 0.35], cols: ['#e0703a', '#5a3a2a'], apron: '#e8dcc0', lean: 0.6 },
+    { pos: [1.7, 0.05, 0.55], cols: ['#f0ece0', '#c83a2a'], apron: '#3a5a8a', lean: 0.85 },
+    { pos: [-0.85, -0.05, 0.75], cols: ['#c83a2a', '#2a2a3a'], apron: '#f2ece0', lean: 0.5 },
+  ];
+  people.forEach((o, i) => {
     if (only >= 0 && i !== only) return;
-    const p = personFigure(cols[i], 1.6, { skirt: true, bonnet: '#f4f0e6' });
-    // 水辺にかがむ（上半身を前に倒す）
-    p.children.forEach((c) => { if (c.position.y > 0.9) { c.position.z += Math.sin(lean) * (c.position.y - 0.9); c.position.y = 0.9 + Math.cos(lean) * (c.position.y - 0.9); c.rotation.x = lean; } });
-    p.position.set(x, y, z); p.rotation.y = -1.3; g.add(p);
+    const p = personFigure(o.cols, 1.6, { skirt: true, bonnet: '#f6f2ea', apron: o.apron, pose: 'kneel', lean: o.lean, hold: '#f8f6f0' });
+    p.position.set(...o.pos); p.rotation.y = Math.PI / 2 + (i - 1.5) * 0.15; g.add(p); // 水（運河）の方を向く
   });
   if (only > 0) return g;
-  const basket = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.22, 0.3, 16), new THREE.MeshStandardMaterial({ color: 0xc8a058, roughness: 0.9 })); basket.position.set(0.4, 0.15, -0.5); basket.castShadow = true; g.add(basket);
+  const linen = new THREE.MeshStandardMaterial({ color: 0xf6f2e8, roughness: 0.9, side: THREE.DoubleSide });
+  for (const [x, z, ry] of [[0.2, -0.9, 0.2], [1.0, -1.1, -0.3], [-0.4, -1.3, 0.6]]) { const l = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.6, 6, 4), linen); const pp = l.geometry.attributes.position; for (let i = 0; i < pp.count; i++) pp.setZ(i, Math.sin(pp.getX(i) * 7) * 0.03); l.geometry.computeVertexNormals(); l.rotation.set(-Math.PI / 2, 0, ry); l.position.set(x, 0.03, z); l.receiveShadow = true; g.add(l); }
+  const basket = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.24, 0.32, 20, 1, true), new THREE.MeshStandardMaterial({ color: 0xc8a058, roughness: 0.95, side: THREE.DoubleSide })); basket.position.set(0.4, 0.16, -0.5); basket.castShadow = true; g.add(basket);
+  const pile = new THREE.Mesh(new THREE.SphereGeometry(0.27, 14, 8, 0, 6.29, 0, 1.4), linen); pile.scale.y = 0.5; pile.position.set(0.4, 0.3, -0.5); g.add(pile);
   return g;
 }
 
+/**
+ * 当時の運河の小舟（平底の木造ボート）：板を重ねた舷側（よろい張り）、肋材、腰掛け板、櫂受け、四角い艫（とも）
+ * 船首の方へ舷がせり上がる
+ */
 function boat() {
   const g = new THREE.Group();
-  const shape = (w) => { const s = new THREE.Shape(); s.moveTo(-2.4, 0); s.quadraticCurveTo(-1.5, w, 0, w); s.quadraticCurveTo(1.7, w, 2.6, 0); s.quadraticCurveTo(1.7, -w, 0, -w); s.quadraticCurveTo(-1.5, -w, -2.4, 0); return s; };
-  const hullMat = woodMaterial('#7aa6c0', '#4a7a98', 441, 1, 1, 6, { roughness: 0.6, clearcoat: 0.2 });
-  const hull = new THREE.Mesh(new THREE.ExtrudeGeometry(shape(0.75), { depth: 0.55, bevelEnabled: true, bevelSize: 0.05, bevelThickness: 0.05, curveSegments: 20 }), hullMat);
-  hull.rotation.x = -Math.PI / 2; hull.position.y = -0.12; hull.castShadow = true; g.add(hull);
-  const rim = new THREE.Mesh(new THREE.ExtrudeGeometry(shape(0.79), { depth: 0.07, bevelEnabled: false, curveSegments: 20 }), new THREE.MeshStandardMaterial({ color: 0xd8502a, roughness: 0.6 }));
-  rim.rotation.x = -Math.PI / 2; rim.position.y = 0.44; g.add(rim);
-  const inner = new THREE.Mesh(new THREE.ShapeGeometry(shape(0.66), 20), woodMaterial('#c8a870', '#8a6a40', 442, 1, 1, 5, { clearcoat: 0 })); inner.rotation.x = -Math.PI / 2; inner.position.y = 0.22; g.add(inner);
-  for (const x of [-0.8, 0.6]) { const s = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.06, 1.35), inner.material); s.position.set(x, 0.4, 0); g.add(s); }
-  return g;
+  const L = 5.0, W = 1.5, D = 0.6;
+  const NU = 40, NV = 14;
+  const pos = [], uv = [], idx = [];
+  // 断面：上の縁（左）→ 平底 → 上の縁（右）
+  const section = (u) => {
+    const x = (u - 0.5) * L;
+    const t = u; // 0：艫（四角い）、1：船首（とがる）
+    const half = (W / 2) * (t < 0.15 ? 0.82 + t * 1.2 : Math.pow(Math.max(0, 1 - Math.pow((t - 0.15) / 0.85, 2.2)), 0.6));
+    const sheer = D + 0.25 * Math.pow(t, 3) + 0.06 * Math.pow(1 - t, 2);
+    const bottomHalf = half * 0.62;
+    return { x, half, sheer, bottomHalf };
+  };
+  for (let i = 0; i <= NU; i++) {
+    const u = i / NU, { x, half, sheer, bottomHalf } = section(u);
+    for (let j = 0; j <= NV; j++) {
+      const v = j / NV;
+      let y, z;
+      if (v < 0.4) { const k = v / 0.4; y = sheer * (1 - k); z = -(half + (bottomHalf - half) * k); }        // 左の舷側（上から下）
+      else if (v < 0.6) { const k = (v - 0.4) / 0.2; y = 0; z = -bottomHalf + 2 * bottomHalf * k; }          // 平底
+      else { const k = (v - 0.6) / 0.4; y = sheer * k; z = bottomHalf + (half - bottomHalf) * k; }            // 右の舷側（下から上）
+      pos.push(x, y, z); uv.push(u * 3, v * 7);
+    }
+  }
+  for (let i = 0; i < NU; i++) for (let j = 0; j < NV; j++) { const a = i * (NV + 1) + j, b = a + NV + 1; idx.push(a, b, a + 1, b, b + 1, a + 1); }
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeVertexNormals();
+  const outside = woodMaterial('#4a7aa8', '#2e5a84', 441, 1, 1, 7, { roughness: 0.55, clearcoat: 0.25 }); outside.side = THREE.DoubleSide;
+  const hull = new THREE.Mesh(geo, outside); hull.castShadow = true; hull.receiveShadow = true; g.add(hull);
+  // 艫の板
+  const s0 = section(0);
+  const tr = new THREE.Shape(); tr.moveTo(-s0.half, s0.sheer); tr.lineTo(-s0.bottomHalf, 0); tr.lineTo(s0.bottomHalf, 0); tr.lineTo(s0.half, s0.sheer); tr.closePath();
+  const transom = new THREE.Mesh(new THREE.ShapeGeometry(tr), outside); transom.rotation.y = Math.PI / 2; transom.position.x = s0.x; g.add(transom);
+  // 赤い縁取り（舷の上の木）と、内側の肋材・腰掛け板・櫂受け
+  const red = new THREE.MeshStandardMaterial({ color: 0xc8402a, roughness: 0.55 });
+  const inner = woodMaterial('#c8a870', '#8a6a40', 442, 1, 1, 5, { clearcoat: 0 });
+  for (const side of [-1, 1]) {
+    const pts = []; for (let i = 0; i <= NU; i++) { const se = section(i / NU); pts.push(new THREE.Vector3(se.x, se.sheer, side * se.half)); }
+    const gun = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 60, 0.04, 6), red); gun.castShadow = true; g.add(gun);
+  }
+  for (let i = 2; i < NU - 4; i += 3) {
+    const se = section(i / NU);
+    const rib = new THREE.Mesh(new THREE.TorusGeometry(se.bottomHalf * 1.05, 0.025, 4, 12, Math.PI), inner); rib.rotation.y = Math.PI / 2; rib.rotation.z = Math.PI; rib.position.set(se.x, se.sheer * 0.85, 0); rib.scale.set(1, se.sheer / se.bottomHalf * 0.8, 1); g.add(rib);
+  }
+  const floorB = new THREE.Mesh(new THREE.BoxGeometry(L * 0.7, 0.03, s0.bottomHalf * 1.7), inner); floorB.position.set(-0.2, 0.05, 0); g.add(floorB);
+  for (const u of [0.22, 0.55]) { const se = section(u); const th = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.05, se.half * 2 - 0.05), inner); th.position.set(se.x, se.sheer * 0.72, 0); th.castShadow = true; g.add(th); }
+  const iron = new THREE.MeshStandardMaterial({ color: 0x2a2a2a, roughness: 0.4, metalness: 0.7 });
+  const oarMat = new THREE.MeshStandardMaterial({ color: 0xc8a068, roughness: 0.7 });
+  for (const side of [-1, 1]) {
+    const se = section(0.5);
+    const lock = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.012, 6, 12, Math.PI), iron); lock.position.set(se.x, se.sheer + 0.06, side * se.half); g.add(lock);
+    // 櫂は舟の中に置いてある
+    const oar = new THREE.Group(); oar.position.set(0.2, 0.32, side * 0.25); oar.rotation.y = side * 0.04;
+    const sh = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 2.9, 8), oarMat); sh.rotation.z = Math.PI / 2; oar.add(sh);
+    const bl = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.02, 0.15), oarMat); bl.position.x = 1.55; oar.add(bl);
+    oar.traverse((o) => { if (o.isMesh) o.castShadow = true; }); g.add(oar);
+  }
+  // 船首の環と、岸へ伸びるもやい綱
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.012, 6, 12), iron); ring.position.set(L / 2 - 0.15, section(0.97).sheer, 0); g.add(ring);
+  const rope = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(L / 2 - 0.15, section(0.97).sheer, 0), new THREE.Vector3(L / 2 + 0.6, 0.15, -0.4), new THREE.Vector3(L / 2 + 1.3, 0.6, -1.0)]), 20, 0.02, 6), new THREE.MeshStandardMaterial({ color: 0x8a7a5a })); g.add(rope);
+  g.position.y = -0.15; // 少し水に沈む
+  const wrap = new THREE.Group(); wrap.add(g); return wrap;
 }
 
+
+let waterMat = null;
 function makeLand() {
   const g = new THREE.Group();
   g.add(skyDome([[0, '#3e7ccc'], [0.32, '#6aa4de'], [0.5, '#b4d4ee'], [1, '#cce0ee']], 451, { clouds: 0.65, cloudColor: '#f8fafc', cloudTop: 0.14, cloudH: 0.38, cloudShade: true }));
@@ -186,7 +251,7 @@ function makeLand() {
   const grassR = groundMaterial([[0, '#4a7a2a'], [0.5, '#6a9a3a'], [1, '#9ab84a']], 453, 20, 30);
   const stone = stoneMaterial(454, 30, 1);
   // 水
-  const water = new THREE.Mesh(new THREE.PlaneGeometry(CW, 140), waterMaterial()); water.rotation.x = -Math.PI / 2; water.position.set(CX, 0, -40); water.receiveShadow = true; g.add(water);
+  const water = new THREE.Mesh(new THREE.PlaneGeometry(CW, 140), waterMat = waterMaterial()); water.rotation.x = -Math.PI / 2; water.position.set(CX, 0, -40); water.receiveShadow = true; g.add(water);
   // 両岸の地面
   const left = new THREE.Mesh(new THREE.PlaneGeometry(80, 140), grassL); left.rotation.x = -Math.PI / 2; left.position.set(CX - CW / 2 - 40 - 1.5, BANK, -40); left.receiveShadow = true; g.add(left);
   const right = new THREE.Mesh(new THREE.PlaneGeometry(80, 140), grassR); right.rotation.x = -Math.PI / 2; right.position.set(CX + CW / 2 + 40, BANK, -40); right.receiveShadow = true; g.add(right);
@@ -197,6 +262,27 @@ function makeLand() {
   // 遠くの畑と並木、農家
   const far = new THREE.Mesh(new THREE.PlaneGeometry(400, 160), groundMaterial([[0, '#7a9a40'], [0.5, '#a8b850'], [1, '#d0c060']], 457, 40, 16)); far.rotation.x = -Math.PI / 2; far.position.set(0, BANK - 0.02, -190); g.add(far);
   for (let k = 0; k < 14; k++) { const f = foliage([[0, '#3a5a2a'], [1, '#6a8a3a']], 3, 3, 3, 1.2, 1.8, 460 + k); f.position.set(-60 + k * 9, BANK, -105 - (k % 3) * 3); g.add(f); }
+  // 左の橋台から水辺へ下りる石段と、橋台の袖壁
+  const stepMat = stoneMaterial(458, 1, 0.5);
+  for (let k = 0; k < 9; k++) { const st = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.34, 0.42), stepMat); st.position.set(CX - CW / 2 - 1.2, DECK - 0.17 - k * 0.34, BZ + 2.3 + k * 0.42); st.castShadow = true; st.receiveShadow = true; g.add(st); }
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    const ww = new THREE.Mesh(new THREE.BoxGeometry(0.5, DECK * 0.8, 3.2), stoneMaterial(459, 1, 1)); ww.position.set(CX + sx * (CW / 2 + 0.25), DECK * 0.4, BZ + sz * 3.4); ww.rotation.y = sz * sx * 0.35; ww.castShadow = true; g.add(ww);
+  }
+  // 橋脚の前の木の杭（流れから橋台を守る）
+  const pileMat = woodMaterial('#6a5a44', '#3e3428', 460, 1, 1, 3, { roughness: 0.9, clearcoat: 0 });
+  for (const sx of [-1, 1]) for (let k = 0; k < 6; k++) { const pl = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 1.8 + (k % 2) * 0.3, 8), pileMat); pl.position.set(CX + sx * (CW / 2 - 0.25), 0.5, BZ - 2.5 + k * 1.0); pl.castShadow = true; g.add(pl); }
+  // 水辺の草の株と野の花（左岸）
+  const R = rng(461);
+  const flowerMats = [0xf4f0e0, 0xf0d040, 0xd8402a, 0xb8a0e0].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.7 }));
+  for (let k = 0; k < 60; k++) {
+    const x = -16 + R() * (CX - CW / 2 - 1.8 + 16), z = -26 + R() * 34;
+    const f = new THREE.Mesh(new THREE.SphereGeometry(0.05 + R() * 0.04, 8, 6), flowerMats[(R() * 4) | 0]); f.scale.y = 0.5; f.position.set(x, BANK + 0.35 + R() * 0.2, z); g.add(f);
+  }
+  for (let k = 0; k < 18; k++) { const c = blades(70, [-0.5, 0.5, -0.4, 0.4], 0.9, [0x6a8a2a, 0x8a9a38, 0x4a6a24], 470 + k, { w: 0.016, lean: 0.6 }); c.position.set(CX - CW / 2 - 1.2 - R() * 1.0, BANK * 0.55, -28 + k * 2.1); g.add(c); }
+  // 対岸の水際の草と、遠くの丘
+  for (let k = 0; k < 14; k++) { const c = blades(60, [-0.6, 0.6, -0.3, 0.3], 0.7, [0x5a8a2a, 0x7aa03a], 480 + k, { w: 0.016 }); c.position.set(CX + CW / 2 + 1.2, BANK, -30 + k * 3); g.add(c); }
+  const hill = new THREE.Mesh(new THREE.SphereGeometry(60, 32, 12, 0, Math.PI * 2, 0, 0.35), groundMaterial([[0, '#7a9a6a'], [1, '#a8b890']], 462, 10, 3)); hill.position.set(-40, -55, -160); hill.scale.set(2.2, 1, 1); g.add(hill);
+
   // 左岸の草むら（動かない）
   const grass = blades(2500, [-16, CX - CW / 2 - 1.5, -30, 8], 0.5, [0x9a8a30, 0x7a8a2a, 0xb09a3a], 471, { w: 0.012 }); grass.position.y = BANK; g.add(grass);
   return g;
@@ -238,6 +324,10 @@ export async function buildWorldLanglois(renderer) {
 
   return {
     kind: 'place', free: true, realistic: true, root, cam, pieces, preview,
+    envScene: (() => { const sc = new THREE.Scene(); sc.add(skyDome([[0, '#3e7ccc'], [0.32, '#6aa4de'], [0.5, '#b4d4ee'], [1, '#9aa878']], 451, { clouds: 0.65, cloudColor: '#f8fafc', cloudTop: 0.14, cloudH: 0.38 })); return sc; })(),
+    envIntensity: 0.9,
+    fog: new THREE.Fog(0xc4dcea, 60, 260),
+    update: (dt) => { const nm = waterMat.normalMap; if (nm) { nm.offset.x += dt * 0.004; nm.offset.y += dt * 0.012; } },
     bounds: { x0: -16, x1: 18, z0: -34, z1: 6 },
     walls: [], wallItems: [],
     scatter: (ps, seed) => scatterFloor(ps, seed, { x0: -24, x1: CX - CW / 2 - 1.6, z0: -26, zMax: 6, gap: 1.6, minHome: 3 }),
