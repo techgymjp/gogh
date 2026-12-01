@@ -45,6 +45,13 @@ function poppies(seed) {
   return g;
 }
 
+/** 畑の奥の茂み（4つずつのかたまり） */
+function hedge(part) {
+  const g = new THREE.Group();
+  for (let k = part * 4; k < part * 4 + 4; k++) { const b = foliage([[0, '#2e5a2a'], [0.5, '#4e7e3a'], [1, '#7aa050']], 4, 3, 1.2, 0.8, 1.4, 190 + k); b.position.set(-42 + k * 5.6 + Math.sin(k) * 1.5, 0, -30 - (k % 3)); g.add(b); }
+  return g;
+}
+
 function makeLand() {
   const g = new THREE.Group();
   g.add(skyDome([[0, '#4a82c8'], [0.3, '#78aade'], [0.5, '#b8d4ea'], [1, '#d8e4e8']], 151, { clouds: 0.75, cloudColor: '#f6f8fa', cloudTop: 0.12, cloudH: 0.4, cloudShade: true }));
@@ -52,7 +59,6 @@ function makeLand() {
   const field = new THREE.Mesh(new THREE.PlaneGeometry(240, 240), groundMaterial([[0, '#b8962e'], [0.4, '#d8b440'], [0.7, '#e6c656'], [1, '#f0d878']], 152, 30, 30));
   field.rotation.x = -Math.PI / 2; field.receiveShadow = true; g.add(field);
   // 畑の奥の茂みの列
-  for (let k = 0; k < 16; k++) { const b = foliage([[0, '#2e5a2a'], [0.5, '#4e7e3a'], [1, '#7aa050']], 4, 3, 1.2, 0.8, 1.4, 190 + k); b.position.set(-42 + k * 5.6 + Math.sin(k) * 1.5, 0, -30 - (k % 3)); g.add(b); }
   // 手前の麦（たくさんの穂）
   g.add(blades(3500, [-14, 14, -10, 6], 0.9, [0xe0b440, 0xd0a030, 0xc89a38, 0xe8c860], 154, { w: 0.012, lean: 0.4 }));
   // 青紫の山並み
@@ -63,7 +69,6 @@ function makeLand() {
   const mtn = new THREE.Mesh(mt, new THREE.MeshStandardMaterial({ map: tex(colorize(noiseCanvas(256, 156), [[0, '#7a86be'], [0.5, '#98a4d0'], [1, '#c0c8e4']]), 6, 1), roughness: 1, fog: true }));
   mtn.position.set(0, 0, -62); g.add(mtn);
   // 遠くの木立（動かない）
-  for (const [x, z] of [[-20, -38], [-12, -40], [16, -40], [26, -36]]) { const t = tree([[0, '#2a4a2a'], [1, '#5a7a3a']], 4, 3, 160 + x); t.position.set(x, 0, z); g.add(t); }
   return g;
 }
 
@@ -83,6 +88,8 @@ export async function buildWorldCypresses(renderer) {
     { name: 'オリーブの茂み', make: () => olive(173), type: 'floor', pos: [-7, 0, -15], rot: 0, r: 2.2, snapR: 1.6 },
     { name: '中景の木', make: () => tree([[0, '#2a5a2a'], [0.6, '#4a7a3a'], [1, '#6a9a4a']], 5, 3.2, 174), type: 'floor', pos: [-0.5, 0, -26], rot: 0, r: 1.6, snapR: 1.8 },
     { name: '右の茂み', make: () => { const g = foliage([[0, '#2a5a2a'], [0.5, '#4a8a3a'], [1, '#7aaa4a']], 8, 3.2, 1.6, 0.6, 1.0, 175); return g; }, type: 'floor', pos: [11.5, 0, -16], rot: 0, r: 1.6, snapR: 1.4 },
+    ...[[-20, -38], [-12, -40], [16, -40], [26, -36]].map(([x, z], i) => ({ name: `遠くの木（${i + 1}）`, make: () => tree([[0, '#2a4a2a'], [1, '#5a7a3a']], 4, 3, 160 + x), type: 'floor', pos: [x, 0, z], rot: 0, r: 1.6, snapR: 1.8 })),
+    ...[0, 1, 2, 3].map((i) => ({ name: `奥の茂み（${i + 1}）`, make: () => hedge(i), type: 'floor', pos: [0, 0, 0], rot: 0, r: 3, snapR: 1.8, recenter: true })),
     { name: '手前のひなげし', make: () => poppies(176), type: 'floor', pos: [5, 0, 2.5], rot: 0, r: 1.6, snapR: 1.2 },
   ];
   const pieces = makePieces(root, defs, () => {});
@@ -96,7 +103,7 @@ export async function buildWorldCypresses(renderer) {
     kind: 'place', free: true, realistic: true, root, cam, pieces, preview,
     bounds: { x0: -18, x1: 18, z0: -32, z1: 8 },
     walls: [], wallItems: [],
-    scatter: (ps, seed) => scatterFloor(ps, seed, { x0: -9, x1: 9, z0: -9, zMax: 3, gap: 2.4, minHome: 4 }),
+    scatter: (ps, seed) => scatterFloor(ps, seed, { x0: -16, x1: 16, z0: -12, zMax: 4, gap: 2.0, minHome: 4 }),
     aspect: 93.4 / 73, bg: 0x8ab8e4, lift: 2, pivotDist: 12,
     camBox: { x0: -26, x1: 26, y0: 1.2, y1: 24, z0: -40, z1: 20 },
     freeTarget: new THREE.Vector3(0, 1.5, -8), playOffset: new THREE.Vector3(2, 8, 16), freeMaxDist: 40,

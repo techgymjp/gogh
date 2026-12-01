@@ -31,6 +31,25 @@ function boat(colHull, colRim, mast, seed) {
   return g;
 }
 
+/** 対岸の家並み（8軒ずつのかたまり）と、教会の塔 */
+const houseMat = new THREE.MeshStandardMaterial({ color: 0x1a2038, roughness: 0.9 });
+const winMat = new THREE.MeshBasicMaterial({ color: 0xffc860 });
+function townBlock(part) {
+  const g = new THREE.Group(); const R = rng(220 + part);
+  for (let k = part * 8; k < part * 8 + 8; k++) {
+    const w = 3 + R() * 5, h = 4 + R() * 8, x = -90 + k * 4.6 + R() * 2;
+    const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, 4), houseMat); b.position.set(x, 1.6 + h / 2, FAR - 4 - R() * 3); g.add(b);
+    for (let j = 0; j < 3; j++) if (R() < 0.45) { const wdw = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.7), winMat); wdw.position.set(x + (R() - 0.5) * w * 0.7, 2.6 + R() * (h - 2), b.position.z + 2.01); g.add(wdw); }
+  }
+  return g;
+}
+function churchTower() {
+  const g = new THREE.Group();
+  const tower = new THREE.Mesh(new THREE.BoxGeometry(3, 16, 3), houseMat); tower.position.set(8, 9.6, FAR - 6); g.add(tower);
+  const spire = new THREE.Mesh(new THREE.ConeGeometry(2.2, 5, 4), houseMat); spire.position.set(8, 20, FAR - 6); g.add(spire);
+  return g;
+}
+
 function makeLand() {
   const g = new THREE.Group();
   g.add(skyDome([[0, '#0a1440'], [0.35, '#16286a'], [0.5, '#2c4c8e'], [0.53, '#1a2a58'], [1, '#0a1020']], 202, {}));
@@ -56,16 +75,6 @@ function makeLand() {
   // 対岸：石の岸壁、家並み、ガス灯
   const quay = new THREE.Mesh(new THREE.BoxGeometry(300, 1.6, 2), new THREE.MeshStandardMaterial({ map: tex(colorize(noiseCanvas(256, 205), [[0, '#2a3048'], [1, '#4a5068']]), 20, 1), roughness: 0.9 }));
   quay.position.set(0, 0.8, FAR - 1); g.add(quay);
-  const houseMat = new THREE.MeshStandardMaterial({ color: 0x1a2038, roughness: 0.9 });
-  const winMat = new THREE.MeshBasicMaterial({ color: 0xffc860 });
-  for (let k = 0; k < 40; k++) {
-    const w = 3 + R() * 5, h = 4 + R() * 8, x = -90 + k * 4.6 + R() * 2;
-    const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, 4), houseMat); b.position.set(x, 1.6 + h / 2, FAR - 4 - R() * 3); g.add(b);
-    for (let j = 0; j < 3; j++) if (R() < 0.45) { const wdw = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.7), winMat); wdw.position.set(x + (R() - 0.5) * w * 0.7, 2.6 + R() * (h - 2), b.position.z + 2.01); g.add(wdw); }
-  }
-  // 教会の塔のシルエット
-  const tower = new THREE.Mesh(new THREE.BoxGeometry(3, 16, 3), houseMat); tower.position.set(8, 9.6, FAR - 6); g.add(tower);
-  const spire = new THREE.Mesh(new THREE.ConeGeometry(2.2, 5, 4), houseMat); spire.position.set(8, 20, FAR - 6); g.add(spire);
   // ガス灯と、水面に長く伸びる映り込み
   const streak = streakTex();
   for (let k = 0; k < 13; k++) {
@@ -92,6 +101,8 @@ export async function buildWorldRhone(renderer) {
   const warm = new THREE.PointLight(0xffd090, 6, 25, 2); warm.position.set(0, 6, 4); root.add(warm);
 
   const defs = [
+    ...[0, 1, 2, 3, 4].map((i) => ({ name: `対岸の家並み（${i + 1}）`, make: () => townBlock(i), type: 'floor', pos: [0, 1.6, 0], rot: 0, r: 4, snapR: 2.4, recenter: true, scatterY: BANK })),
+    { name: '教会の塔', make: () => churchTower(), type: 'floor', pos: [0, 0, 0], rot: 0, r: 1.6, snapR: 2.0, recenter: true, scatterY: BANK },
     { name: '帆柱の小舟', make: () => boat(['#4a6ab0', '#2a3a70'], 0x6a8ac8, true, 211), type: 'floor', pos: [-1.5, 0, -11], rot: 0.25, r: 2.2, snapR: 1.2, scatterY: BANK },
     { name: '小舟', make: () => boat(['#3a5a98', '#1e2e60'], 0xd88a3a, false, 212), type: 'floor', pos: [3.6, 0, -10], rot: -0.3, r: 2.2, snapR: 1.2, scatterY: BANK },
     { name: '岸の小舟', make: () => boat(['#c88a3a', '#8a5a20'], 0x3a5a98, false, 213), type: 'floor', pos: [-7.5, BANK, -2.2], rot: 0.15, r: 2.2, snapR: 1.2 },
@@ -110,7 +121,7 @@ export async function buildWorldRhone(renderer) {
     kind: 'place', free: true, realistic: true, night: true, root, cam, pieces, preview,
     bounds: { x0: -20, x1: 20, z0: -20, z1: 12 },
     walls: [], wallItems: [],
-    scatter: (ps, seed) => scatterFloor(ps, seed, { x0: -10, x1: 10, z0: -1.5, zMax: 7, gap: 2.4, minHome: 3.5 }),
+    scatter: (ps, seed) => scatterFloor(ps, seed, { x0: -18, x1: 18, z0: -1.5, zMax: 9, gap: 1.6, minHome: 3.5 }),
     aspect: 92 / 72.5, bg: 0x16286a, lift: 1, pivotDist: 12,
     camBox: { x0: -26, x1: 26, y0: 1.2, y1: 18, z0: -30, z1: 20 },
     freeTarget: new THREE.Vector3(0, 1, -2), playOffset: new THREE.Vector3(1, 7, 13), freeMaxDist: 34,
