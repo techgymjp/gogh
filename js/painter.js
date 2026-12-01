@@ -292,14 +292,14 @@ void main(){
 }`;
 const PROJ_FS = /* glsl */ `
 uniform sampler2D map; uniform vec4 crop; uniform vec3 base;
-uniform float highlight; uniform float useAlpha; uniform float glow; uniform float ghost;
+uniform float highlight; uniform float useAlpha; uniform float glow; uniform float ghost; uniform float clampAll;
 varying vec3 vP; varying float vSeen; varying vec3 vLocal;
 float hash(vec3 p){ return fract(sin(dot(p, vec3(12.9898,78.233,45.164))) * 43758.5453); }
 void main(){
   vec2 ndc = vP.xy / vP.z;
   vec2 uv = ndc * 0.5 + 0.5;
   vec2 luv = (uv - crop.xy) / crop.zw;
-  float inside = (vP.z > 0.0 && luv.x >= 0.0 && luv.y >= 0.0 && luv.x <= 1.0 && luv.y <= 1.0) ? 1.0 : 0.0;
+  float inside = (vP.z > 0.0 && (clampAll > 0.5 || (luv.x >= 0.0 && luv.y >= 0.0 && luv.x <= 1.0 && luv.y <= 1.0))) ? 1.0 : 0.0;
   vec4 t = texture2D(map, clamp(luv, 0.0, 1.0));
   // 画家に見えていなかった面：その物の色で短い筆跡を描く
   vec3 q = floor(vLocal * vec3(38.0, 9.0, 38.0));
@@ -360,6 +360,7 @@ export function makeProjMaterial(tex, crop, W, H, base, opt = {}) {
       glow: opt.glow ?? { value: 0 },
       ghost: { value: 0 },
       useAlpha: { value: opt.alpha ? 1 : 0 },
+      clampAll: { value: opt.clampAll ? 1 : 0 },
     },
     vertexShader: PROJ_VS,
     fragmentShader: PROJ_FS,
