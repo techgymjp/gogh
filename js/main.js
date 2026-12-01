@@ -9,7 +9,8 @@ import { LEVELS, tierOf } from './levels.js';
 import { buildWorldBedroom } from './world_bedroom.js';
 import { buildWorldNightCafe } from './world_nightcafe.js';
 import { buildWorldSunflowers } from './world_sunflowers.js';
-const WORLDS = { sunflowers: buildWorldSunflowers, bedroom: buildWorldBedroom, nightcafe: buildWorldNightCafe };
+import { buildWorldLanglois } from './world_langlois.js';
+const WORLDS = { sunflowers: buildWorldSunflowers, langlois: buildWorldLanglois, bedroom: buildWorldBedroom, nightcafe: buildWorldNightCafe };
 
 THREE.ColorManagement.enabled = false;
 
@@ -224,7 +225,7 @@ function placeLevel(data, meta) {
     pivot.copy(data.freeTarget);
     playPos.copy(pivot).add(data.playOffset ?? new THREE.Vector3(0.9, 0.85, 1.9));
     controls.target.copy(pivot);
-    controls.minDistance = 0.3; controls.maxDistance = 4.2;
+    controls.minDistance = 0.3; controls.maxDistance = data.freeMaxDist ?? 4.2;
     controls.minAzimuthAngle = -Infinity; controls.maxAzimuthAngle = Infinity;
     controls.minPolarAngle = 0.25; controls.maxPolarAngle = Math.PI * 0.62;
     fovIn = () => 62;

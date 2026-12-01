@@ -5,7 +5,7 @@
 export const LEVELS = [
   { key: 'sunflowers', type: 'world', pieces: 5, title: 'ひまわり', year: 1888, size: [92.1, 73], museum: 'ナショナル・ギャラリー（ロンドン）', music: 'day',
     real: { files: ['Vincent_Willem_van_Gogh_127.jpg'], search: 'Van Gogh Sunflowers 1888 National Gallery' } },
-  { key: 'langlois', type: 'diorama', pieces: 5, title: 'アルルの跳ね橋', year: 1888, size: [54, 65], museum: 'クレラー＝ミュラー美術館（オッテルロー）', music: 'day',
+  { key: 'langlois', type: 'world', pieces: 5, title: 'アルルの跳ね橋', year: 1888, size: [54, 65], museum: 'クレラー＝ミュラー美術館（オッテルロー）', music: 'day',
     real: { files: ['Vincent_van_Gogh_-_Langlois_Bridge_at_Arles_with_Women_Washing_-_Google_Art_Project.jpg'], search: 'Langlois Bridge at Arles with Women Washing Van Gogh' } },
   { key: 'yellowhouse', type: 'diorama', pieces: 5, title: '黄色い家', year: 1888, size: [72, 91.5], museum: 'ファン・ゴッホ美術館（アムステルダム）', music: 'day',
     real: { files: ["Vincent_van_Gogh_-_The_yellow_house_('The_street')_-_Google_Art_Project.jpg"], search: 'Van Gogh The Yellow House The Street 1888' } },
