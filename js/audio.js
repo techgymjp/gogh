@@ -64,6 +64,32 @@ class Sound {
     this.noise = c.createBuffer(1, c.sampleRate * 2, c.sampleRate);
     const nd = this.noise.getChannelData(0);
     for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+    this.buffers = {};
+    this.ready = (async () => {
+      for (const name of ['menu', 'day', 'night']) {
+        try { this.buffers[name] = await this.renderTrack(name); } catch (e) { console.warn('BGM render failed', name, e); }
+      }
+      this.loaded = true;
+    })();
+  }
+
+  /** BGMを1周分（16小節×2回）あらかじめ録音してバッファにする。終わりの余韻は頭に重ねて継ぎ目なくループ */
+  async renderTrack(name) {
+    const bpm = name === 'night' ? 76 : 138, sb = 60 / bpm, beats = 96, loop = beats * sb, tail = 3.5;
+    const sr = this.ctx.sampleRate, OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    const oc = new OAC(1, Math.ceil((loop + tail) * sr), sr);
+    const r = Object.create(this); r.ctx = oc;
+    const music = oc.createGain(); music.connect(oc.destination);
+    const tr = { name, music, bus: music, pass: 0 };
+    for (let b = 0; b < beats; b++) {
+      const bar = Math.floor(b / 3) % 16, inBar = b % 3; tr.pass = Math.floor(b / 48);
+      if (name === 'night') r.nightBeat(tr, b * sb, bar, inBar, sb); else r.dayBeat(tr, b * sb, bar, inBar, sb);
+    }
+    const buf = await oc.startRendering();
+    const d = buf.getChannelData(0), L = Math.floor(loop * sr);
+    for (let i = 0; i < d.length - L; i++) d[i] += d[L + i];
+    const out = this.ctx.createBuffer(1, L, sr); out.getChannelData(0).set(d.subarray(0, L));
+    return out;
   }
 
   /** 最初のタップで鳴らし始める（ブラウザの自動再生の決まり） */
@@ -164,10 +190,16 @@ class Sound {
     const tr = { name, bus, nodes: [], beat: 0, next: now + 0.3, pass: 0 };
     tr.bpm = name === 'night' ? 76 : 138;
     tr.music = c.createGain(); tr.music.gain.value = name === 'menu' ? 0.32 : 0.42; tr.music.connect(bus);
-    if (name === 'night') this.nightAmbience(tr); // 昼は音楽だけ
-    tr.timer = setInterval(() => this.schedule(tr), 40);
-    this.track = tr;
     this.prox = null;
+    if (name === 'night') this.nightAmbience(tr); // 昼は音楽だけ
+    const startBuf = () => {
+      const buf = this.buffers?.[name];
+      if (this.track !== tr || !buf) return;
+      const src = c.createBufferSource(); src.buffer = buf; src.loop = true; src.connect(tr.music);
+      src.start(c.currentTime + 0.05); tr.nodes.push(src);
+    };
+    this.track = tr;
+    if (this.buffers?.[name]) startBuf(); else this.ready?.then(startBuf);
   }
 
   schedule(tr) {
@@ -253,20 +285,21 @@ class Sound {
     if (!this.ctx || !this.started || this.clockTimer) return;
     let next = this.ctx.currentTime + 0.1, k = 0;
     this.clockTimer = setInterval(() => {
-      while (next < this.ctx.currentTime + 0.3) { if (!this.muted) this.tick(next, k++ % 2); next += 1.1; }
+      if (next < this.ctx.currentTime) next = this.ctx.currentTime + 0.05;
+      while (next < this.ctx.currentTime + 1.2) { if (!this.muted) this.tick(next, k++ % 2); next += 1.1; }
     }, 100);
   }
   tick(t, tock) {
     // 古時計（ホールクロック）：脱進機の金属の「カチッ」＋長い木の箱の「コトン」という胴鳴り＋箱の中の残響
     const c = this.ctx, out = this.sfxBus;
-    const bus = c.createGain(); bus.gain.value = 0.9; bus.connect(out);
+    const bus = c.createGain(); bus.gain.value = 1.6; bus.connect(out);
     const wet = c.createGain(); wet.gain.value = 0.55; bus.connect(wet).connect(this.verbIn);
     // 1) 脱進機の爪が当たる金属音（チク／タク で高さを変える）
-    const hp = this.filter('bandpass', tock ? 2300 : 3100, 9), ng = c.createGain();
+    const hp = this.filter('bandpass', tock ? 2300 : 3100, 4), ng = c.createGain();
     hp.connect(ng).connect(bus);
-    ng.gain.setValueAtTime(0.0001, t); ng.gain.linearRampToValueAtTime(0.5, t + 0.002); ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.03);
+    ng.gain.setValueAtTime(0.0001, t); ng.gain.linearRampToValueAtTime(0.9, t + 0.002); ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.035);
     this.noiseSrc(t, 0.04, hp);
-    for (const [f, v, d] of [[tock ? 2450 : 3250, 0.05, 0.05], [tock ? 3900 : 4700, 0.025, 0.03]]) {
+    for (const [f, v, d] of [[tock ? 2450 : 3250, 0.09, 0.06], [tock ? 3900 : 4700, 0.04, 0.035], [tock ? 1050 : 1250, 0.12, 0.07]]) {
       const og = c.createGain(); og.connect(bus);
       og.gain.setValueAtTime(v, t); og.gain.exponentialRampToValueAtTime(0.0001, t + d);
       this.osc('triangle', f, t, d, og);

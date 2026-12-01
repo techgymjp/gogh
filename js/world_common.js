@@ -389,11 +389,58 @@ export function blades(count, area, h, colors, seed, opt = {}) {
  * colors: [上着（胴）, 下（スカート・ズボン）, エプロンなど]
  * opt: { skirt, hat（色：男の山高帽）, bonnet（色：女の白い頭巾）, apron（色）, pose: 'stand'|'walk'|'kneel'|'sit', armsForward, hold（手に持つ物の色） }
  */
+let _weave = null, _fabricNoise = null, _hairTex = null;
+function weaveTextures() {
+  if (_weave) return;
+  // 布の織り目（縦糸と横糸）の凹凸と、色のムラ
+  const N = 128; const [c, x] = cnv(N, N);
+  x.fillStyle = '#808080'; x.fillRect(0, 0, N, N);
+  for (let i = 0; i < N; i += 4) for (let j = 0; j < N; j += 4) { const over = ((i + j) / 4) % 2; x.fillStyle = over ? '#c8c8c8' : '#505050'; x.fillRect(i, j, 4, 2); x.fillStyle = over ? '#505050' : '#c8c8c8'; x.fillRect(i, j + 2, 4, 2); }
+  _weave = normalMap(c, 1.6, 60, 60);
+  _fabricNoise = tex(colorize(noiseCanvas(128, 901, [[4, 0.4], [16, 0.3], [64, 0.3]]), [[0, '#c8c8c8'], [1, '#ffffff']]), 6, 6);
+  // 髪：細い筋
+  const [hc, hx] = cnv(64, 128); hx.fillStyle = '#808080'; hx.fillRect(0, 0, 64, 128);
+  const R = rng(902); for (let k = 0; k < 160; k++) { const px = R() * 64; hx.strokeStyle = R() < 0.5 ? '#b0b0b0' : '#404040'; hx.lineWidth = 1; hx.beginPath(); hx.moveTo(px, 0); hx.quadraticCurveTo(px + (R() - 0.5) * 10, 64, px + (R() - 0.5) * 6, 128); hx.stroke(); }
+  _hairTex = normalMap(hc, 2.5, 3, 2);
+}
+/** 布（ウール・麻）：織り目の凹凸とやわらかい光沢（シーン） */
+export function fabricMaterial(color, rough = 0.92) {
+  weaveTextures();
+  const c = new THREE.Color(color);
+  return new THREE.MeshPhysicalMaterial({ color: c, map: _fabricNoise, normalMap: _weave, normalScale: new THREE.Vector2(0.45, 0.45), roughness: rough, sheen: 0.7, sheenRoughness: 0.75, sheenColor: c.clone().lerp(new THREE.Color(0xffffff), 0.35) });
+}
+
+/** 頭：頬骨・あご・目のくぼみ・眉の張り出しのある形 */
+function headGeometry() {
+  const geo = new THREE.SphereGeometry(1, 48, 36);
+  const p = geo.attributes.position, v = new THREE.Vector3();
+  const bump = (v, cx, cy, cz, r, amt) => { const d = Math.hypot(v.x - cx, v.y - cy, v.z - cz); return d < r ? amt * (1 + Math.cos(Math.PI * d / r)) / 2 : 0; };
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i);
+    let { x, y, z } = v;
+    if (y < -0.1) { const k = Math.min(1, (-y - 0.1) / 0.9); x *= 1 - 0.32 * k; z *= 1 - 0.12 * k * (z < 0 ? 1.5 : 0.4); }   // あごへ細く
+    if (z > 0) { const f = bump(v, 0, -0.78, 0.55, 0.45, 0.08); z += f; y -= f * 0.3; }                                  // あご先
+    let n = 0;
+    for (const s of [-1, 1]) { n -= bump(v, s * 0.36, 0.12, 0.92, 0.28, 0.075); n += bump(v, s * 0.55, -0.12, 0.8, 0.35, 0.05); } // 目のくぼみ・頬骨
+    n += bump(v, 0, 0.32, 0.95, 0.5, 0.045);                                                                          // 眉の張り出し
+    const len = Math.hypot(x, y, z) || 1;
+    x += (x / len) * n; y += (y / len) * n; z += (z / len) * n;
+    p.setXYZ(i, x * 0.9, y * 1.15, z);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+let _headGeo = null;
+
 export function personFigure(colors, h = 1.7, opt = {}) {
   const S = h / 1.7;
   const g = new THREE.Group();
-  const mat = (c, r = 0.85) => new THREE.MeshStandardMaterial({ color: c, roughness: r });
-  const skin = mat('#d9a888', 0.6), hair = mat(opt.hair ?? '#3a2a1e', 0.7), top = mat(colors[0]), low = mat(colors[1] ?? '#2a2a34'), shoe = mat('#2a201a', 0.6);
+  const mat = (c, r = 0.9) => fabricMaterial(c, r);
+  _headGeo ??= headGeometry();
+  weaveTextures();
+  const skin = new THREE.MeshPhysicalMaterial({ color: opt.skin ?? '#d8a486', roughness: 0.55, sheen: 0.4, sheenColor: new THREE.Color('#f0b8a0'), sheenRoughness: 0.5 });
+  const hair = new THREE.MeshStandardMaterial({ color: opt.hair ?? '#3a2a1e', roughness: 0.6, normalMap: _hairTex, normalScale: new THREE.Vector2(0.8, 0.8) });
+  const top = mat(colors[0]), low = mat(colors[1] ?? '#2a2a34'), shoe = new THREE.MeshPhysicalMaterial({ color: '#2a201a', roughness: 0.4, clearcoat: 0.4 });
   const add = (parent, mesh) => { mesh.castShadow = true; mesh.receiveShadow = true; parent.add(mesh); return mesh; };
   const lathe = (pts, m, folds = 0, foldAmp = 0) => {
     const geo = new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r * S, y * S)), 28);
@@ -434,10 +481,30 @@ export function personFigure(colors, h = 1.7, opt = {}) {
   add(waist, new THREE.Mesh(new THREE.CylinderGeometry(0.045 * S, 0.05 * S, 0.1 * S, 10), skin)).position.y = 0.57 * S;
   const head = new THREE.Group(); head.position.y = 0.72 * S; waist.add(head);
   head.rotation.x = kneel ? -0.35 : 0;
-  const skull = add(head, new THREE.Mesh(new THREE.SphereGeometry(0.105 * S, 20, 16), skin)); skull.scale.set(0.92, 1.12, 1.0);
-  const nose = add(head, new THREE.Mesh(new THREE.ConeGeometry(0.018 * S, 0.05 * S, 8), skin)); nose.rotation.x = Math.PI / 2; nose.position.set(0, -0.005 * S, 0.105 * S);
-  for (const k of [-1, 1]) { const e = add(head, new THREE.Mesh(new THREE.SphereGeometry(0.012 * S, 8, 6), mat('#2a1e18', 0.4))); e.position.set(k * 0.036 * S, 0.025 * S, 0.092 * S); }
-  const hairCap = add(head, new THREE.Mesh(new THREE.SphereGeometry(0.11 * S, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.55), hair)); hairCap.scale.set(0.95, 1.12, 1.02); hairCap.position.set(0, 0.012 * S, -0.012 * S);
+  const skull = add(head, new THREE.Mesh(_headGeo, skin)); skull.scale.setScalar(0.1 * S);
+  // 鼻（鼻筋と小鼻）
+  const nose = add(head, new THREE.Mesh(new THREE.ConeGeometry(0.009 * S, 0.034 * S, 10), skin)); nose.rotation.x = Math.PI / 2 + 0.45; nose.position.set(0, -0.006 * S, 0.096 * S);
+  const tip = add(head, new THREE.Mesh(new THREE.SphereGeometry(0.0085 * S, 10, 8), skin)); tip.position.set(0, -0.02 * S, 0.104 * S);
+  for (const k of [-1, 1]) { const al = add(head, new THREE.Mesh(new THREE.SphereGeometry(0.006 * S, 8, 6), skin)); al.position.set(k * 0.008 * S, -0.022 * S, 0.099 * S); }
+  // 目：白目・虹彩・瞳、まぶた、眉
+  const white = new THREE.MeshPhysicalMaterial({ color: '#f2ece4', roughness: 0.2, clearcoat: 1 }), iris = new THREE.MeshStandardMaterial({ color: opt.eyes ?? '#4a3a2a', roughness: 0.3 }), pupil = new THREE.MeshStandardMaterial({ color: '#0a0806', roughness: 0.2 });
+  const browMat = new THREE.MeshStandardMaterial({ color: opt.hair ?? '#3a2a1e', roughness: 0.8 });
+  for (const k of [-1, 1]) {
+    const eye = new THREE.Group(); eye.position.set(k * 0.03 * S, 0.014 * S, 0.074 * S); head.add(eye);
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.0125 * S, 14, 10), white); eye.add(ball);
+    const ir = new THREE.Mesh(new THREE.CircleGeometry(0.0068 * S, 16), iris); ir.position.z = 0.0126 * S; eye.add(ir);
+    const pu = new THREE.Mesh(new THREE.CircleGeometry(0.003 * S, 12), pupil); pu.position.z = 0.0128 * S; eye.add(pu);
+    const lid = new THREE.Mesh(new THREE.SphereGeometry(0.0138 * S, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.42), skin); lid.rotation.x = kneel ? 0.5 : 0.25; eye.add(lid);
+    const brow = add(head, new THREE.Mesh(new THREE.CapsuleGeometry(0.0025 * S, 0.022 * S, 4, 8), browMat)); brow.rotation.z = Math.PI / 2 + k * 0.15; brow.position.set(k * 0.031 * S, 0.036 * S, 0.09 * S);
+    // 耳
+    const ear = add(head, new THREE.Mesh(new THREE.SphereGeometry(0.022 * S, 10, 8), skin)); ear.scale.set(0.45, 1, 0.75); ear.position.set(k * 0.092 * S, 0.0, -0.005 * S);
+  }
+  // 口：上唇と下唇
+  const lipMat = new THREE.MeshPhysicalMaterial({ color: opt.lips ?? '#b0685a', roughness: 0.45, clearcoat: 0.3 });
+  const ul = add(head, new THREE.Mesh(new THREE.CapsuleGeometry(0.0035 * S, 0.02 * S, 4, 8), lipMat)); ul.rotation.z = Math.PI / 2; ul.position.set(0, -0.045 * S, 0.088 * S);
+  const ll = add(head, new THREE.Mesh(new THREE.CapsuleGeometry(0.004 * S, 0.016 * S, 4, 8), lipMat)); ll.rotation.z = Math.PI / 2; ll.position.set(0, -0.053 * S, 0.086 * S);
+  if (opt.beard) { const bd = add(head, new THREE.Mesh(new THREE.SphereGeometry(0.075 * S, 16, 10, 0, Math.PI * 2, Math.PI * 0.45, Math.PI * 0.4), hair)); bd.scale.set(0.95, 1.1, 1.15); bd.position.set(0, -0.03 * S, 0.012 * S); }
+  const hairCap = add(head, new THREE.Mesh(new THREE.SphereGeometry(0.106 * S, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.5), hair)); hairCap.scale.set(0.95, 1.2, 1.05); hairCap.rotation.x = -0.25; hairCap.position.set(0, 0.018 * S, -0.012 * S);
   if (opt.skirt && !opt.bonnet) { const bun = add(head, new THREE.Mesh(new THREE.SphereGeometry(0.05 * S, 10, 8), hair)); bun.position.set(0, 0.04 * S, -0.1 * S); }
   if (opt.bonnet) { // 白い頭巾（コワフ）
     // 頭の後ろ半分を包む小さな白い頭巾（顔は見える）と、うなじに垂れる布
@@ -460,7 +527,8 @@ export function personFigure(colors, h = 1.7, opt = {}) {
     elbow.rotation.x = -(opt.bend ?? (kneel ? 0.5 : 0.15));
     const sleeveCol = opt.skirt && opt.rolled !== false ? skin : top; // 洗濯女は袖をまくる
     add(elbow, cap(0.042, 0.19, sleeveCol)).position.y = -0.13 * S;
-    const hand = add(elbow, new THREE.Mesh(new THREE.SphereGeometry(0.04 * S, 10, 8), skin)); hand.scale.set(0.8, 1.2, 0.5); hand.position.y = -0.29 * S;
+    const hand = add(elbow, new THREE.Mesh(new THREE.CapsuleGeometry(0.03 * S, 0.05 * S, 6, 10), skin)); hand.scale.set(1, 1, 0.55); hand.position.y = -0.3 * S;
+    const thumb = add(elbow, new THREE.Mesh(new THREE.CapsuleGeometry(0.011 * S, 0.03 * S, 4, 6), skin)); thumb.position.set(k * -0.025 * S, -0.29 * S, 0.012 * S); thumb.rotation.z = k * 0.6;
     if (opt.hold && k === 1) { const cloth = add(elbow, new THREE.Mesh(new THREE.PlaneGeometry(0.35 * S, 0.45 * S, 4, 4), new THREE.MeshStandardMaterial({ color: opt.hold, roughness: 0.9, side: THREE.DoubleSide }))); cloth.position.set(-0.17 * S, -0.48 * S, 0.02 * S); const pp = cloth.geometry.attributes.position; for (let i = 0; i < pp.count; i++) pp.setZ(i, Math.sin(pp.getY(i) * 20) * 0.02); cloth.geometry.computeVertexNormals(); }
   }
   return g;

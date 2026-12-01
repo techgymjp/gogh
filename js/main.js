@@ -595,7 +595,7 @@ function placeLevel(data, meta) {
         p.snapFrom = from;
         return;
       }
-      if (mag) { sfx.near(); toast(t('notYet', { names: tnames(blockers(p).map((q) => q.name)) }), 2600); }
+      if (mag) sfx.near(); // 先に置くべきピースはオレンジに光るので、文字の説明は出さない
       // 置ける面（地面・天板）のカーソルの下に置く。範囲の外なら元の場所へ戻す
       const r2 = pointerRay(e).ray;
       const tp = r2.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -p.rest.pos.y), new THREE.Vector3());
@@ -823,6 +823,7 @@ function renderGallery() {
 
 async function start(key) {
   sound.unlock(); // 音はページを開いたときに準備済み。ここで鳴らせる状態にする
+  if (!sound.loaded && sound.ready) { showLoading(true, t('loadingSound')); await sound.ready; }
   level?.exit?.();
   level = null;
   const meta = LEVELS.find((m) => m.key === key);
@@ -855,6 +856,7 @@ function applyLang() {
   document.title = t('pageTitle');
   document.documentElement.lang = getLang();
   document.querySelectorAll('[data-i18n]').forEach((el) => { el.innerHTML = t(el.dataset.i18n); });
+  renderChipsBtn();
   document.querySelectorAll('[data-i18n-title]').forEach((el) => { el.title = t(el.dataset.i18nTitle); });
   document.querySelectorAll('[data-i18n-aria]').forEach((el) => { el.setAttribute('aria-label', t(el.dataset.i18nAria)); });
   const box = $('langs'); box.innerHTML = '';
@@ -874,6 +876,10 @@ $('btn-cheat').onclick = cheat;
 $('btn-menu').onclick = toMenu;
 $('btn-eye').onclick = () => level?.eye?.();
 $('btn-hint').onclick = () => level?.hint?.();
+// ピース一覧：ふだんは隠し、困ったときにボタンで出す
+function renderChipsBtn() { const hid = $('chips').classList.contains('hidden'); $('btn-chips').textContent = t(hid ? 'piecesShow' : 'piecesHide'); }
+$('btn-chips').onclick = () => { $('chips').classList.toggle('hidden'); renderChipsBtn(); sound.sfx('click'); };
+renderChipsBtn();
 $('win-menu').onclick = toMenu;
 $('win-again').onclick = () => start(level?.name ?? LEVELS[0].key);
 $('win-next').onclick = () => { const nx = LEVELS[(level?.meta?.index ?? -1) + 1]; if (nx) start(nx.key); };
