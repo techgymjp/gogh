@@ -281,35 +281,41 @@ export async function buildWorldSunflowers(renderer) {
   root.add(key, key.target, fill);
 
   const mouth = VASE.clone().add(new THREE.Vector3(0, MOUTH, 0));
-  const B = (name, heads, leaves, seed) => ({ name, make: () => bunch(m, heads, leaves, seed), type: 'air', pos: mouth.toArray(), rot: 0, r: 0.14, snapR: 0.2,
+  const B = (name, heads, leaves, seed) => ({ name, make: () => bunch(m, heads, leaves, seed), type: 'air', pos: mouth.toArray(), rot: 0, r: 0.1, snapR: 0.16,
     // 重力：花瓶がないと立たない。ばらけると天板に倒れ、摘むと起こして持つ
     needs: ['花瓶'], lie: Math.PI / 2, lieY: TABLE_Y, holdY: TABLE_Y + 0.25 });
   // 位置は花瓶の口から（1889年版の構図をもとに）
-  const defs = [
-    { name: '花瓶', make: () => makeVase(m), type: 'floor', pos: VASE.toArray(), rot: 0, r: 0.15, snapR: 0.14 },
-    B('上のひまわり', [
+  const bunches = [
+    ['上のひまわり', [
       { at: [0.11, 0.66, -0.06], r: 0.115, kind: 'seed', yaw: -0.1, pitch: 0.15 },
       { at: [-0.15, 0.55, -0.08], r: 0.105, kind: 'seed', yaw: 0.2, pitch: 0.2 },
       { at: [0.22, 0.47, -0.02], r: 0.1, kind: 'wilt', yaw: -0.5, pitch: -0.4, disc: 'dark' },
-    ], [{ stem: 0, t: 0.55, side: 1, len: 0.12 }], 41),
-    B('左のひまわり', [
+    ], [{ stem: 0, t: 0.55, side: 1, len: 0.12 }], 41],
+    ['左のひまわり', [
       { at: [-0.4, 0.4, 0.0], r: 0.1, kind: 'open', yaw: 0.6, pitch: 0.15, disc: 'dark' },
       { at: [-0.21, 0.25, 0.06], r: 0.07, kind: 'open', yaw: 0.3, pitch: -0.1, disc: 'orange' },
       { at: [-0.42, 0.2, 0.02], r: 0.085, kind: 'wilt', yaw: 0.9, pitch: -0.2, disc: 'orange' },
       { at: [-0.34, -0.03, 0.06], r: 0.08, kind: 'back', yaw: 0.6, pitch: -0.3 },
-    ], [{ stem: 1, t: 0.5, side: -1, len: 0.14 }, { stem: 3, t: 0.6, side: -1, len: 0.12, rot: 0.6 }], 42),
-    B('右のひまわり', [
+    ], [{ stem: 1, t: 0.5, side: -1, len: 0.14 }, { stem: 3, t: 0.6, side: -1, len: 0.12, rot: 0.6 }], 42],
+    ['右のひまわり', [
       { at: [0.44, 0.4, -0.04], r: 0.1, kind: 'seed', yaw: -0.5, pitch: 0.1 },
       { at: [0.28, 0.22, 0.04], r: 0.09, kind: 'back', yaw: -2.2, pitch: 0.2 },
       { at: [0.3, 0.0, 0.08], r: 0.095, kind: 'wilt', yaw: -0.6, pitch: -0.6, disc: 'orange' },
-    ], [{ stem: 2, t: 0.6, side: 1, len: 0.15, rot: -0.4 }, { stem: 0, t: 0.45, side: 1, len: 0.1 }], 43),
-    B('中央のひまわり', [
+    ], [{ stem: 2, t: 0.6, side: 1, len: 0.15, rot: -0.4 }, { stem: 0, t: 0.45, side: 1, len: 0.1 }], 43],
+    ['中央のひまわり', [
       { at: [-0.02, 0.1, 0.12], r: 0.13, kind: 'seed', yaw: 0, pitch: -0.05 },
       { at: [0.12, 0.15, 0.08], r: 0.11, kind: 'seed', yaw: -0.2, pitch: 0 },
       { at: [-0.02, 0.41, 0.02], r: 0.1, kind: 'seed', yaw: 0.05, pitch: 0.1 },
       { at: [0.04, 0.33, 0.06], r: 0.09, kind: 'open', yaw: -0.05, pitch: 0, disc: 'orange' },
-    ], [{ stem: 2, t: 0.3, side: -1, len: 0.11 }], 44),
+    ], [{ stem: 2, t: 0.3, side: -1, len: 0.11 }], 44],
   ];
+  // 1本ずつのひまわりをピースに（葉はその茎のものだけ）
+  const defs = [{ name: '花瓶', make: () => makeVase(m), type: 'floor', pos: VASE.toArray(), rot: 0, r: 0.15, snapR: 0.14 }];
+  let n = 0;
+  for (const [, heads, leaves, seed] of bunches) heads.forEach((h, k) => {
+    n++;
+    defs.push(B(`ひまわり（${n}）`, [h], leaves.filter((L) => (L.stem ?? 0) === k).map((L) => ({ ...L, stem: 0 })), seed * 10 + k));
+  });
   const pieces = makePieces(root, defs, () => {});
   THREE.ColorManagement.enabled = cm;
 

@@ -30,21 +30,22 @@ function house(w, h, d, wallMat, roofMat, winMat, R) {
   for (let k = 0; k < 2; k++) if (R() < 0.7) { const win = new THREE.Mesh(new THREE.PlaneGeometry(0.35, 0.45), winMat); win.position.set((k - 0.5) * w * 0.5, h * 0.55, d / 2 + 0.01); g.add(win); }
   return g;
 }
-function village(n, spread, seed, m) {
+function village(n, spread, seed, m, part = -1) {
   const g = new THREE.Group(); const R = rng(seed);
   for (let k = 0; k < n; k++) {
     const hs = house(1.6 + R() * 1.4, 1.6 + R() * 1.4, 1.6 + R() * 1.2, m.walls[(R() * m.walls.length) | 0], m.roof, m.win, R);
-    hs.position.set((R() - 0.5) * spread, 0, (R() - 0.5) * spread * 0.6); hs.rotation.y = (R() - 0.5) * 0.5; g.add(hs);
+    hs.position.set((R() - 0.5) * spread, 0, (R() - 0.5) * spread * 0.6); hs.rotation.y = (R() - 0.5) * 0.5;
+    if (part < 0 || (k < n / 2 ? 0 : 1) === part) g.add(hs);
   }
   return g;
 }
-function church(m) {
-  const g = new THREE.Group();
-  const nave = new THREE.Mesh(new THREE.BoxGeometry(2.4, 3, 5), m.walls[0]); nave.position.set(0, 1.5, -1); nave.castShadow = true; g.add(nave);
+function church(m, part = 'all') {
+  const g = new THREE.Group(); const W = (k) => part === 'all' || part === k;
+  const nave = new THREE.Mesh(new THREE.BoxGeometry(2.4, 3, 5), m.walls[0]); nave.position.set(0, 1.5, -1); nave.castShadow = true; if (W('nave')) g.add(nave);
   const s = new THREE.Shape(); s.moveTo(-1.35, 0); s.lineTo(1.35, 0); s.lineTo(0, 1.4); s.closePath();
-  const roof = new THREE.Mesh(new THREE.ExtrudeGeometry(s, { depth: 5.2, bevelEnabled: false }), m.roof); roof.position.set(0, 3, -3.6); g.add(roof);
-  const tower = new THREE.Mesh(new THREE.BoxGeometry(1.3, 5, 1.3), m.walls[0]); tower.position.set(0, 2.5, 1.6); tower.castShadow = true; g.add(tower);
-  const spire = new THREE.Mesh(new THREE.ConeGeometry(0.9, 6.5, 4), m.spire); spire.rotation.y = Math.PI / 4; spire.position.set(0, 8.2, 1.6); spire.castShadow = true; g.add(spire);
+  const roof = new THREE.Mesh(new THREE.ExtrudeGeometry(s, { depth: 5.2, bevelEnabled: false }), m.roof); roof.position.set(0, 3, -3.6); if (W('nave')) g.add(roof);
+  const tower = new THREE.Mesh(new THREE.BoxGeometry(1.3, 5, 1.3), m.walls[0]); tower.position.set(0, 2.5, 1.6); tower.castShadow = true; if (W('tower')) g.add(tower);
+  const spire = new THREE.Mesh(new THREE.ConeGeometry(0.9, 6.5, 4), m.spire); spire.rotation.y = Math.PI / 4; spire.position.set(0, 8.2, 1.6); spire.castShadow = true; if (W('spire')) g.add(spire);
   return g;
 }
 function grove(n, spread, h, seed, stops) {
@@ -112,11 +113,17 @@ export async function buildWorldStarry(renderer) {
   const defs = [
     { name: '大きな糸杉', make: () => cypress(17, 3, 321), type: 'floor', pos: [-7, 0, -1], rot: 0, r: 2.2, snapR: 1.6 },
     { name: '小さな糸杉', make: () => cypress(9, 1.7, 322), type: 'floor', pos: [-3.8, 0, -3], rot: 0, r: 1.4, snapR: 1.3 },
-    { name: '教会', make: () => church(m), type: 'floor', pos: [3, 0, -24], rot: 0.15, r: 1.8, snapR: 1.6 },
-    { name: '左の家並み', make: () => village(5, 7, 331, m), type: 'floor', pos: [-2.5, 0, -22], rot: 0, r: 3, snapR: 1.8 },
-    { name: '中央の家並み', make: () => village(6, 8, 332, m), type: 'floor', pos: [8, 0, -21], rot: 0, r: 3, snapR: 1.8 },
-    { name: '右の家並み', make: () => village(5, 7, 333, m), type: 'floor', pos: [15, 0, -26], rot: 0, r: 3, snapR: 1.8 },
-    { name: '奥の家並み', make: () => village(5, 8, 334, m), type: 'floor', pos: [5, 0, -32], rot: 0, r: 3, snapR: 2.0 },
+    { name: '教会の身廊', make: () => church(m, 'nave'), type: 'floor', pos: [3, 0, -24], rot: 0.15, r: 1.6, snapR: 1.4, recenter: true },
+    { name: '教会の塔', make: () => church(m, 'tower'), type: 'floor', pos: [3, 0, -24], rot: 0.15, r: 0.8, snapR: 1.2, recenter: true },
+    { name: '教会の尖塔', make: () => church(m, 'spire'), type: 'floor', pos: [3, 0, -24], rot: 0.15, r: 0.8, snapR: 1.2, recenter: true, needs: ['教会の塔'] },
+    { name: '左の家並み（1）', make: () => village(5, 7, 331, m, 0), type: 'floor', pos: [-2.5, 0, -22], rot: 0, r: 2, snapR: 1.4, recenter: true },
+    { name: '左の家並み（2）', make: () => village(5, 7, 331, m, 1), type: 'floor', pos: [-2.5, 0, -22], rot: 0, r: 2, snapR: 1.4, recenter: true },
+    { name: '中央の家並み（1）', make: () => village(6, 8, 332, m, 0), type: 'floor', pos: [8, 0, -21], rot: 0, r: 2, snapR: 1.4, recenter: true },
+    { name: '中央の家並み（2）', make: () => village(6, 8, 332, m, 1), type: 'floor', pos: [8, 0, -21], rot: 0, r: 2, snapR: 1.4, recenter: true },
+    { name: '右の家並み（1）', make: () => village(5, 7, 333, m, 0), type: 'floor', pos: [15, 0, -26], rot: 0, r: 2, snapR: 1.4, recenter: true },
+    { name: '右の家並み（2）', make: () => village(5, 7, 333, m, 1), type: 'floor', pos: [15, 0, -26], rot: 0, r: 2, snapR: 1.4, recenter: true },
+    { name: '奥の家並み（1）', make: () => village(5, 8, 334, m, 0), type: 'floor', pos: [5, 0, -32], rot: 0, r: 2, snapR: 1.4, recenter: true },
+    { name: '奥の家並み（2）', make: () => village(5, 8, 334, m, 1), type: 'floor', pos: [5, 0, -32], rot: 0, r: 2, snapR: 1.4, recenter: true },
     { name: '手前の木立', make: () => grove(4, 5, 4, 341, dark), type: 'floor', pos: [12, 0, -13], rot: 0, r: 2.5, snapR: 1.6 },
     { name: '村の木立', make: () => grove(5, 7, 3.5, 342, dark), type: 'floor', pos: [-1, 0, -30], rot: 0, r: 3, snapR: 1.8 },
     { name: 'オリーブの林', make: () => grove(5, 8, 3, 343, [[0, '#1a2a3a'], [0.5, '#2e4a52'], [1, '#4a6a6a']]), type: 'floor', pos: [20, 0, -18], rot: 0, r: 3, snapR: 1.8 },
@@ -132,7 +139,7 @@ export async function buildWorldStarry(renderer) {
     kind: 'place', free: true, realistic: true, night: true, root, cam, pieces, preview,
     bounds: { x0: -24, x1: 30, z0: -40, z1: 10 },
     walls: [], wallItems: [],
-    scatter: (ps, seed) => scatterFloor(ps, seed, { x0: -12, x1: 24, z0: -17, zMax: 4, gap: 4.6, minHome: 4 }),
+    scatter: (ps, seed) => scatterFloor(ps, seed, { x0: -14, x1: 26, z0: -18, zMax: 5, gap: 2.6, minHome: 4 }),
     aspect: 92.1 / 73.7, bg: 0x142a78, lift: 2, pivotDist: 14,
     camBox: { x0: -30, x1: 36, y0: 1.5, y1: 26, z0: -44, z1: 24 },
     freeTarget: new THREE.Vector3(4, 1, -10), playOffset: new THREE.Vector3(1, 10, 18), freeMaxDist: 46,

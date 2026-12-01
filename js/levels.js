@@ -3,7 +3,7 @@
 // real.files は Wikimedia Commons のファイル名候補、real.search は見つからないときの検索語
 
 export const LEVELS = [
-  { key: 'sunflowers', type: 'world', pieces: 5, title: 'ひまわり', year: 1889, size: [95, 73], museum: 'ファン・ゴッホ美術館（アムステルダム）', music: 'day',
+  { key: 'sunflowers', type: 'world', pieces: 15, title: 'ひまわり', year: 1889, size: [95, 73], museum: 'ファン・ゴッホ美術館（アムステルダム）', music: 'day',
     real: { files: ['Vincent_van_Gogh_-_Sunflowers_-_VGM_F458.jpg'], search: 'Van Gogh Sunflowers 1889 Van Gogh Museum F458' } },
   { key: 'langlois', type: 'world', pieces: 18, title: 'アルルの跳ね橋', year: 1888, size: [54, 65], museum: 'クレラー＝ミュラー美術館（オッテルロー）', music: 'day',
     real: { files: ['Vincent_van_Gogh_-_Langlois_Bridge_at_Arles_with_Women_Washing_-_Google_Art_Project.jpg'], search: 'Langlois Bridge at Arles with Women Washing Van Gogh' } },
@@ -21,7 +21,7 @@ export const LEVELS = [
     real: { files: ['Vincent_Willem_van_Gogh_076.jpg'], search: 'Van Gogh The Night Cafe 1888 Yale' } },
   { key: 'bedroom', type: 'world', pieces: 18, title: 'アルルの寝室', year: 1889, size: [73.6, 92.3], museum: 'シカゴ美術館', music: 'day',
     real: { aic: 28560, files: ['Vincent_van_Gogh_-_The_Bedroom_-_Google_Art_Project.jpg'], search: 'Van Gogh The Bedroom 1889 Art Institute of Chicago' } },
-  { key: 'starry', type: 'world', pieces: 10, title: '星月夜', year: 1889, size: [73.7, 92.1], museum: 'ニューヨーク近代美術館', music: 'night',
+  { key: 'starry', type: 'world', pieces: 16, title: '星月夜', year: 1889, size: [73.7, 92.1], museum: 'ニューヨーク近代美術館', music: 'night',
     real: { files: ['Van_Gogh_-_Starry_Night_-_Google_Art_Project.jpg'], search: 'Van Gogh The Starry Night 1889 MoMA' } },
 ];
 
