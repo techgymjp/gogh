@@ -115,7 +115,14 @@ const showFrame = (on) => $('frame').classList.toggle('hidden', !on);
 
 /* ---------- カメラ移動のアニメーション ---------- */
 let tween = null;
+/** 視点を回したあとの惰性を消す（カメラを動かしたあとに勝手に流れないように） */
+function stopInertia() {
+  controls._sphericalDelta?.set(0, 0, 0);
+  controls._panOffset?.set(0, 0, 0);
+  controls._scale = 1;
+}
 function flyTo(pos, quat, fov, dur = 1.4, done) {
+  stopInertia();
   tween = { p0: view.position.clone(), q0: view.quaternion.clone(), f0: view.fov, pos: pos.clone(), quat: quat.clone(), fov, t: 0, dur, done };
   controls.enabled = false;
 }
@@ -127,7 +134,7 @@ function stepTween(dt) {
   view.quaternion.slerpQuaternions(tween.q0, tween.quat, e);
   view.fov = THREE.MathUtils.lerp(tween.f0, tween.fov, e);
   view.updateProjectionMatrix();
-  if (tween.t >= 1) { const d = tween.done; tween = null; d?.(); }
+  if (tween.t >= 1) { const d = tween.done; tween = null; stopInertia(); d?.(); }
 }
 
 /* ---------- 入力 ---------- */
@@ -140,9 +147,10 @@ function pointerRay(e) {
   return ray;
 }
 canvas.addEventListener('pointerdown', (e) => level?.down?.(e), { capture: true });
-canvas.addEventListener('pointermove', (e) => level?.move?.(e));
-canvas.addEventListener('pointerup', (e) => level?.up?.(e));
-canvas.addEventListener('pointercancel', (e) => level?.up?.(e));
+// ドラッグ中はカーソルが見出しやボタンの上に出ても追いかけ続ける
+addEventListener('pointermove', (e) => level?.move?.(e));
+addEventListener('pointerup', (e) => level?.up?.(e));
+addEventListener('pointercancel', (e) => level?.up?.(e));
 addEventListener('keydown', (e) => level?.key?.(e));
 
 /* =========================================================
@@ -401,7 +409,7 @@ function placeLevel(data, meta) {
     },
     move(e) {
       if (!drag) {
-        if (e.pointerType !== 'mouse') return;
+        if (e.pointerType !== 'mouse' || e.target !== canvas) return;
         const h = pointerRay(e).intersectObjects(pickables(), false)[0]?.object.userData.piece ?? null;
         if (h !== hover) { if (hover && hover !== sel) hover.group.userData.hl.value = 0; hover = h; if (hover && hover !== sel) hover.group.userData.hl.value = 0.5; canvas.style.cursor = hover ? 'grab' : ''; }
         return;
@@ -683,4 +691,4 @@ renderer.setAnimationLoop(() => {
 });
 
 // デバッグ・テスト用
-window.__gogh = { start, get level() { return level; }, view, controls, THREE };
+window.__gogh = { start, get level() { return level; }, get moving() { return !!tween; }, view, controls, THREE };

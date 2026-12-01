@@ -32,7 +32,52 @@ SPECS = {
             {'name': '幹と右下の枝', 'poly': None},
         ],
     },
+    # 跳ね橋：空と川（青）を背景に。parts の mode は 'all'（多角形の中すべて）か 'key'（多角形の中の青くない所）
+    'langlois': {
+        'src': 'assets/real/langlois.jpg',
+        'bg_hue': (178, 240),
+        'bg_sat': 0.08,
+        # 穴埋めの領域：空は空の色から、川（橋と葦の裏）は川の色から、左の岸は岸の色から
+        'fill_regions': [
+            {'poly': [[0, 0], [1, 0], [1, 0.36], [0, 0.36]], 'src': 'bg', 'stroke': 'diag'},
+            {'poly': [[0.0, 0.36], [1, 0.36], [1, 1], [0.56, 1], [0.44, 0.78], [0.4, 0.62], [0.36, 0.5], [0.2, 0.44], [0, 0.42]], 'src': 'bg', 'stroke': 'horiz'},
+            {'poly': None, 'src': 'fg', 'stroke': 'diag'},
+        ],
+        'bg_val': (0.28, 1.0),
+        'pieces': [
+            {'name': '小舟', 'parts': [{'mode': 'all', 'poly': [[0.395, 0.665], [0.445, 0.66], [0.6, 0.78], [0.75, 0.87], [0.755, 0.93], [0.66, 0.925], [0.56, 0.87], [0.43, 0.79], [0.39, 0.72]]}]},
+            {'name': '洗濯女たち', 'parts': [{'mode': 'all', 'poly': [[0.215, 0.465], [0.27, 0.455], [0.33, 0.5], [0.39, 0.53], [0.45, 0.56], [0.49, 0.6], [0.47, 0.66], [0.43, 0.68], [0.4, 0.72], [0.3, 0.71], [0.24, 0.66], [0.21, 0.58]]}]},
+            {'name': '右のポプラ', 'parts': [{'mode': 'key', 'poly': [[0.71, 0.0], [0.9, 0.0], [0.9, 0.285], [0.71, 0.285]]}]},
+            {'name': '跳ね橋', 'parts': [
+                {'mode': 'all', 'poly': [[0, 0.325], [0.375, 0.298], [0.383, 0.53], [0.25, 0.53], [0, 0.44]]},
+                {'mode': 'all', 'poly': [[0.36, 0.272], [0.645, 0.272], [0.645, 0.345], [0.36, 0.345]]},
+                {'mode': 'all', 'poly': [[0.54, 0.283], [1, 0.272], [1, 0.335], [0.95, 0.37], [0.88, 0.47], [0.83, 0.525], [0.66, 0.53], [0.54, 0.48]]},
+                {'mode': 'key', 'poly': [[0.09, 0.05], [0.46, 0.05], [0.46, 0.31], [0.09, 0.31]]},
+                {'mode': 'key', 'poly': [[0.46, 0.04], [0.81, 0.04], [0.81, 0.31], [0.46, 0.31]]},
+            ]},
+            {'name': '手前の葦', 'parts': [{'mode': 'key', 'poly': [[0.58, 0.76], [0.8, 0.72], [1, 0.7], [1, 1], [0.6, 1]]}]},
+        ],
+    },
 }
+
+
+def push_pull(img, hole):
+    """穴（hole=1）を、まわりの色の段階的な平均で埋める"""
+    known = (1 - hole).astype(np.float32)
+    col = img.astype(np.float32) * known[..., None]
+    pyr = [(col, known)]
+    while min(pyr[-1][1].shape) > 2:
+        c, k = pyr[-1]
+        pyr.append((cv2.resize(c, (max(1, c.shape[1] // 2), max(1, c.shape[0] // 2)), interpolation=cv2.INTER_AREA),
+                    cv2.resize(k, (max(1, k.shape[1] // 2), max(1, k.shape[0] // 2)), interpolation=cv2.INTER_AREA)))
+    c, k = pyr[-1]
+    fill = c / np.maximum(k, 1e-6)[..., None]
+    for c, k in reversed(pyr[:-1]):
+        up = cv2.resize(fill, (c.shape[1], c.shape[0]), interpolation=cv2.INTER_LINEAR)
+        cur = c / np.maximum(k, 1e-6)[..., None]
+        w = np.clip(k * 1.5, 0, 1)[..., None]
+        fill = cur * w + up * (1 - w)
+    return np.where(hole[..., None] == 1, fill, img).astype(np.float32)
 
 
 def main(key):
@@ -56,26 +101,50 @@ def main(key):
     fg = keep[lab].astype(np.uint8)
     fg = cv2.dilate(fg, np.ones((3, 3), np.uint8))
 
-    # ピースへ振り分け
-    owner = np.full((H, W), -1, np.int16)
-    for i, p in enumerate(spec['pieces']):
-        if p['poly'] is None:
-            continue
+    # ピースへ振り分け（上から順に。先に取った画素は後のピースに渡らない）
+    def polymask(poly):
         m = np.zeros((H, W), np.uint8)
-        cv2.fillPoly(m, [np.array([[x * W, y * H] for x, y in p['poly']], np.int32)], 1)
-        owner[(m == 1) & (owner < 0)] = i
-    owner[owner < 0] = len(spec['pieces']) - 1
-    owner[fg == 0] = -1
+        cv2.fillPoly(m, [np.array([[x * W, y * H] for x, y in poly], np.int32)], 1)
+        return m == 1
+    owner = np.full((H, W), -1, np.int16)
+    default = None
+    for i, p in enumerate(spec['pieces']):
+        if 'parts' in p:
+            m = np.zeros((H, W), bool)
+            for part in p['parts']:
+                pm = polymask(part['poly'])
+                m |= pm if part['mode'] == 'all' else (pm & (fg == 1))
+        elif p.get('poly') is None:
+            default = i
+            continue
+        else:
+            m = polymask(p['poly']) & (fg == 1)
+        owner[m & (owner < 0)] = i
+    if default is not None:
+        owner[(owner < 0) & (fg == 1)] = default
+    fg = (owner >= 0).astype(np.uint8)
 
     out = os.path.join(ROOT, 'assets', 'photo', key)
     os.makedirs(out, exist_ok=True)
 
-    # 背景：前景を少し広めに消して、まわりの空の色で埋める
+    # 背景：前景を少し広めに消して、まわりの色で埋める（粗い所から細かい所へ、まわりの色をなじませる）
     hole = cv2.dilate(fg, np.ones((7, 7), np.uint8))
-    bgimg = cv2.inpaint(img, hole, 9, cv2.INPAINT_TELEA)
-    # 埋めた所が平板にならないよう、少しにじませて筆跡風のゆらぎを残す
-    blur = cv2.GaussianBlur(bgimg, (0, 0), 6)
-    bgimg = np.where(hole[..., None] == 1, (0.6 * blur + 0.4 * bgimg).astype(np.uint8), img)
+    rng = np.random.default_rng(1)
+    bgimg = img.astype(np.float32).copy()
+    taken = np.zeros((H, W), bool)
+    for reg in spec.get('fill_regions', [{'poly': None, 'src': 'bg', 'stroke': 'diag'}]):
+        band = (np.ones((H, W), bool) if reg['poly'] is None else polymask(reg['poly'])) & ~taken
+        taken |= band
+        stroke = reg['stroke']
+        # 'bg'：背景色（空・川）の画素だけを手がかりに / 'fg'：背景色でない画素（岸など）だけを
+        src_ok = (~hole.astype(bool)) & band & (bg if reg['src'] == 'bg' else ~bg)
+        filled = push_pull(img, (~src_ok).astype(np.uint8))
+        # 筆跡風のすじ（帯ごとに向きを変える）
+        n = rng.normal(0, 14, (H, W)).astype(np.float32)
+        n = cv2.GaussianBlur(n, (0, 0), sigmaX=7, sigmaY=1.2) if stroke == 'horiz' else cv2.GaussianBlur(n, (0, 0), sigmaX=3, sigmaY=3)
+        sel = (hole.astype(bool) & band)[..., None]
+        bgimg = np.where(sel, np.clip(filled + n[..., None] * 1.6, 0, 255), bgimg)
+    bgimg = bgimg.astype(np.uint8)
     cv2.imwrite(os.path.join(out, 'bg.webp'), bgimg, [cv2.IMWRITE_WEBP_QUALITY, 88])
 
     meta = {'W': W, 'H': H, 'pieces': []}

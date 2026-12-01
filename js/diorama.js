@@ -137,7 +137,10 @@ export async function buildDiorama(renderer, spec, onProgress) {
     const toCanvas = (im) => { const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight; c.getContext('2d').drawImage(im, 0, 0); return c; };
     onProgress?.(0.1, '本物の絵');
     const bg = toCanvas(await loadImg(`${spec.photo}/bg.webp`));
-    painted.push({ kind: 'bg', name: '背景', canvas: bg, crop: { x: 0, y: 0, w: W, h: H }, tex: canvasTexture(bg) });
+    const bgTex = canvasTexture(bg);
+    painted.push({ kind: 'bg', name: '背景', canvas: bg, crop: { x: 0, y: 0, w: W, h: H }, tex: bgTex });
+    // 地面も同じ背景画像（地平線より下の部分が地面に映る）
+    if (!spec.noGround) painted.push({ kind: 'ground', name: '地面', canvas: bg, crop: { x: 0, y: 0, w: W, h: H }, tex: bgTex });
     for (let k = 0; k < spec.pieces.length; k++) {
       const def = spec.pieces[k], pm = meta.pieces.find((q) => q.name === def.name) ?? meta.pieces[k];
       const c = toCanvas(await loadImg(`${spec.photo}/${pm.file}`));

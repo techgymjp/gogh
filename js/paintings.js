@@ -165,50 +165,15 @@ export const PAINTINGS = {
 
   /* ---------- アルルの跳ね橋 ---------- */
   langlois: {
-    size: [54, 65], fov: 44, horizon: 0.52, far: 60, outline: 3, outlineColor: [30, 40, 70],
-    regions: (W, H) => ({
-      1: sky(W, H), 2: { angle: F.Hz, accents: acc(0x8ab060, 0xd0b060), accentP: 0.3 },
-      10: { angle: F.Hz, accents: acc(0x8ac0e0, 0x2a5a90, 0xd8e8f0), accentP: 0.35, len: 1.3, spread: 0.1 },
-      11: { angle: F.toward(W, H, 0.6, 0.52), accents: acc(0xe8b060, 0x8aa040, 0xb87a30), accentP: 0.3, len: 1.1 },
-      20: { angle: F.V, accents: acc(0xe8b860, 0xb07a30), accentP: 0.3 }, 21: { angle: F.Hz }, 22: { angle: F.V },
-      30: { angle: F.Hz, accents: acc(0x4a9aa8, 0x2a5a6a) }, 31: { angle: F.Hz, accents: acc(0xe8a050) },
-      40: { angle: F.rand(), len: 0.5 }, 41: { angle: F.rand(), len: 0.5 },
-      45: { angle: F.flow(-1.3, 0.4), accents: acc(0x3a6a3a, 0x1a3a2a) },
-      46: { angle: F.flow(-1.4, 0.5), accents: acc(0x9ac050, 0x4a7a2a, 0xd8c060), accentP: 0.35, len: 0.8 },
-    }),
-    background(g) {
-      g.vgrad(1, [[0, '#7cbbe0'], [1, '#bfe0ee']], 0, 0, 1, 0.53);
-      g.poly(2, '#7aa060', [[0, 0.5], [0.4, 0.49], [0.9, 0.5], [1, 0.5], [1, 0.54], [0, 0.54]]);
-    },
-    ground(g) {
-      g.vgrad(10, [[0, '#4a86b8'], [1, '#3a76a8']], 0, 0.52, 1, 0.24);
-      g.poly(11, '#d8a048', [[0, 0.7], [0.5, 0.76], [1, 0.74], [1, 1], [0, 1]]);
-      g.paint('#7aa84a', (c, X, Y) => c.ellipse(X(0.8), Y(0.92), X(0.2), Y(0.06), 0, 0, 7));
-      for (let k = 0; k < 6; k++) g.paintLine('#d8ecf4', 0.004, [[0.1 + k * 0.14, 0.58 + (k % 3) * 0.04], [0.18 + k * 0.14, 0.58 + (k % 3) * 0.04]]);
-    },
+    // 本物の絵の画像から起こす（tools/split_photo.py langlois）
+    photo: 'assets/photo/langlois',
+    size: [54, 65], fov: 44, horizon: 0.37, far: 30,
     pieces: [
-      { name: '跳ね橋', relief: 'box', base: 0.57, draw(g) {
-        g.poly(20, '#d8a24c', [[0.4, 0.44], [0.5, 0.44], [0.52, 0.57], [0.38, 0.57]]);
-        g.poly(20, '#d8a24c', [[0.72, 0.44], [0.82, 0.44], [0.84, 0.57], [0.7, 0.57]]);
-        g.line(21, '#4a3a2a', 0.012, [[0.38, 0.435], [0.84, 0.435]]);
-        for (const x of [0.56, 0.66]) g.line(22, '#5a4632', 0.01, [[x, 0.435], [x, 0.18]]);
-        g.line(21, '#4a3a2a', 0.012, [[0.5, 0.2], [0.72, 0.2]]);
-        g.line(21, '#4a3a2a', 0.01, [[0.5, 0.25], [0.72, 0.25]]);
-        for (const [a, b] of [[[0.5, 0.2], [0.44, 0.435]], [[0.72, 0.2], [0.78, 0.435]]]) g.line(22, '#3a3a3a', 0.004, [a, b]);
-        g.rect(21, '#2a3a6a', 0.58, 0.4, 0.05, 0.03);
-      } },
-      { name: '岸の木', base: 0.56, draw(g, R) { cypress(g, 45, 0.92, 0.22, 0.56, 0.035, R, ['#2a5a32', '#3a7a3a']); } },
-      { name: '洗濯女たち', base: 0.75, draw(g) {
-        figure(g, 40, 0.17, 0.75, 0.09, '#e0703a', '#e0b090', null, true);
-        figure(g, 40, 0.23, 0.74, 0.08, '#3a5aa8', '#e0b090', null, true);
-        figure(g, 40, 0.29, 0.75, 0.085, '#e8e0c8', '#e0b090', null, true);
-        figure(g, 40, 0.34, 0.76, 0.08, '#c83a2a', '#e0b090', null, true);
-      } },
-      { name: '小舟', relief: 'box', base: 0.85, draw(g) {
-        g.poly(30, '#3a8a9a', [[0.04, 0.76], [0.36, 0.77], [0.32, 0.85], [0.08, 0.84]]);
-        g.poly(31, '#e08a3a', [[0.07, 0.765], [0.33, 0.772], [0.31, 0.79], [0.09, 0.785]]);
-      } },
-      { name: '手前の草むら', base: 1.0, draw(g, R) { for (let k = 0; k < 30; k++) { const x = 0.55 + R() * 0.45; g.line(46, ['#7aa840', '#a8c050', '#4a7a2a'][k % 3], 0.006, [[x, 1], [x + (R() - 0.5) * 0.04, 0.86 + R() * 0.06]]); } } },
+      { name: '小舟', base: 0.93, relief: 'box' },
+      { name: '洗濯女たち', base: 0.7 },
+      { name: '右のポプラ', air: 27 },
+      { name: '跳ね橋', base: 0.53, relief: 'box' },
+      { name: '手前の葦', base: 1.0 },
     ],
   },
 
