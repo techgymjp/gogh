@@ -281,7 +281,7 @@ export async function buildWorldSunflowers(renderer) {
   root.add(key, key.target, fill);
 
   const mouth = VASE.clone().add(new THREE.Vector3(0, MOUTH, 0));
-  const B = (name, heads, leaves, seed) => ({ name, make: () => bunch(m, heads, leaves, seed), type: 'air', pos: mouth.toArray(), rot: 0, r: 0.14, snapR: 0.14,
+  const B = (name, heads, leaves, seed) => ({ name, make: () => bunch(m, heads, leaves, seed), type: 'air', pos: mouth.toArray(), rot: 0, r: 0.14, snapR: 0.2,
     // 重力：花瓶がないと立たない。ばらけると天板に倒れ、摘むと起こして持つ
     needs: ['花瓶'], lie: Math.PI / 2, lieY: TABLE_Y, holdY: TABLE_Y + 0.25 });
   // 位置は花瓶の口から（1889年版の構図をもとに）

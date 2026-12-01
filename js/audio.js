@@ -172,7 +172,7 @@ class Sound {
 
   schedule(tr) {
     const c = this.ctx, sb = 60 / tr.bpm;
-    while (tr.next < c.currentTime + 0.25) {
+    while (tr.next < c.currentTime + 0.8) {
       const bar = Math.floor(tr.beat / 3) % 16, inBar = tr.beat % 3;
       if (tr.beat > 0 && tr.beat % 48 === 0) tr.pass++;
       if (tr.name === 'night') this.nightBeat(tr, tr.next, bar, inBar, sb);
@@ -253,20 +253,33 @@ class Sound {
     if (!this.ctx || !this.started || this.clockTimer) return;
     let next = this.ctx.currentTime + 0.1, k = 0;
     this.clockTimer = setInterval(() => {
-      while (next < this.ctx.currentTime + 0.3) { if (!this.muted) this.tick(next, k++ % 2); next += 1.0; }
+      while (next < this.ctx.currentTime + 0.3) { if (!this.muted) this.tick(next, k++ % 2); next += 1.1; }
     }, 100);
   }
   tick(t, tock) {
+    // 古時計（ホールクロック）：脱進機の金属の「カチッ」＋長い木の箱の「コトン」という胴鳴り＋箱の中の残響
     const c = this.ctx, out = this.sfxBus;
-    // 木の箱に響く金属音：短いノイズの打撃＋2つの共鳴
-    const bp = this.filter('bandpass', tock ? 1900 : 2600, 4), g = c.createGain();
-    bp.connect(g).connect(out);
-    g.gain.setValueAtTime(0.32, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
-    this.noiseSrc(t, 0.06, bp);
-    for (const [f, v, d] of [[tock ? 1150 : 1480, 0.1, 0.07], [tock ? 420 : 520, 0.12, 0.12]]) {
-      const og = c.createGain(); og.connect(out);
+    const bus = c.createGain(); bus.gain.value = 0.9; bus.connect(out);
+    const wet = c.createGain(); wet.gain.value = 0.55; bus.connect(wet).connect(this.verbIn);
+    // 1) 脱進機の爪が当たる金属音（チク／タク で高さを変える）
+    const hp = this.filter('bandpass', tock ? 2300 : 3100, 9), ng = c.createGain();
+    hp.connect(ng).connect(bus);
+    ng.gain.setValueAtTime(0.0001, t); ng.gain.linearRampToValueAtTime(0.5, t + 0.002); ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.03);
+    this.noiseSrc(t, 0.04, hp);
+    for (const [f, v, d] of [[tock ? 2450 : 3250, 0.05, 0.05], [tock ? 3900 : 4700, 0.025, 0.03]]) {
+      const og = c.createGain(); og.connect(bus);
       og.gain.setValueAtTime(v, t); og.gain.exponentialRampToValueAtTime(0.0001, t + d);
-      this.osc('sine', f, t, d, og);
+      this.osc('triangle', f, t, d, og);
+    }
+    // 2) 木の箱の胴鳴り（低く、少し長く）
+    const lp = this.filter('lowpass', 700, 1.5), wg = c.createGain();
+    lp.connect(wg).connect(bus);
+    wg.gain.setValueAtTime(0.0001, t); wg.gain.linearRampToValueAtTime(0.35, t + 0.004); wg.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
+    this.noiseSrc(t, 0.1, lp);
+    for (const [f, v, d] of [[tock ? 150 : 185, 0.22, 0.22], [tock ? 310 : 370, 0.1, 0.14], [tock ? 620 : 740, 0.04, 0.08]]) {
+      const og = c.createGain(); og.connect(bus);
+      og.gain.setValueAtTime(0.0001, t); og.gain.linearRampToValueAtTime(v, t + 0.006); og.gain.exponentialRampToValueAtTime(0.0001, t + d);
+      const o = this.osc('sine', f * 1.04, t, d, og); o.frequency.exponentialRampToValueAtTime(f, t + 0.05);
     }
   }
 
@@ -327,7 +340,13 @@ class Sound {
         }
         break;
       }
-      case 'scatter': swish(t, 0.9, 300, 3000, 0.16); swish(t + 0.2, 0.7, 2000, 500, 0.1); break; // ばらける
+      case 'scatter': { // ばらける：大きく吹き抜ける音＋いくつもの物が転がって落ちる音
+        swish(t, 1.1, 250, 3800, 0.32); swish(t + 0.15, 0.9, 3000, 400, 0.22);
+        const g0 = c.createGain(); g0.connect(out); g0.gain.setValueAtTime(0.0001, t); g0.gain.linearRampToValueAtTime(0.25, t + 0.05); g0.gain.exponentialRampToValueAtTime(0.0001, t + 0.6);
+        const o0 = this.osc('sine', 120, t, 0.6, g0); o0.frequency.exponentialRampToValueAtTime(55, t + 0.5);
+        for (let k = 0; k < 9; k++) wood(t + 0.35 + k * 0.09 + Math.random() * 0.05, 300 + Math.random() * 700, 0.28, 0.08 + Math.random() * 0.06);
+        break;
+      }
       case 'winNight':
         [50, 57, 62, 66, 69, 74, 78, 81, 86, 90].forEach((m, i) => this.pluck(out, t + i * 0.06, m, 0.1, 3));
         [[78, 0.8, 0.5], [76, 1.3, 0.3], [74, 1.6, 2]].forEach(([m, o, d]) => this.fife(out, t + o, m, d, 0.07));

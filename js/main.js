@@ -516,7 +516,7 @@ function placeLevel(data, meta) {
         // どの視点からでもピースがカーソルに付いてくる。はまるかどうかは、画面上で重なっているかで決める
         p.targetRot = p.home.rot;
         p.rest = { pos: p.group.position.clone(), rotX: p.group.rotation.x };
-        if (p.lie) p.group.rotation.x = 0; // 倒れていた物を起こして持つ
+        if (p.lie) { p.group.rotation.order = 'YXZ'; p.group.rotation.set(0, p.home.rot, 0); } // 倒れていた物を起こして、正しい向きで持つ
         const normal = view.getWorldDirection(new THREE.Vector3()).negate();
         const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(normal, hit.point);
         drag = { p, id: e.pointerId, plane, offset: p.group.position.clone().sub(hit.point).multiplyScalar(0.4), goal: p.group.position.clone(), magnet: false, moved: false };
@@ -622,7 +622,13 @@ function placeLevel(data, meta) {
       }
       for (const o of wallItems) o.visible = wallVisible(o.userData.onWall);
       for (const p of pieces) if (p.type === 'wall') p.group.visible = wallVisible(p.wall);
-      if (drag && drag.goal) drag.p.group.position.lerp(drag.goal, 1 - Math.exp(-dt * 22));
+      if (drag && drag.goal) {
+        const g = drag.p.group;
+        g.position.lerp(drag.goal, 1 - Math.exp(-dt * 22));
+        // 持っている間は必ずまっすぐ立てて、正しい向き（倒れや傾きを残さない）
+        g.rotation.order = 'YXZ'; g.rotation.x = 0; g.rotation.z = 0;
+        if (drag.magnet) g.rotation.y = drag.p.home.rot;
+      }
       for (const p of pieces) {
         const g = p.group;
         if (p.recall) { p.recall.t = Math.min(1, p.recall.t + dt * 3); g.position.lerpVectors(p.recall.from, p.recall.to, 1 - (1 - p.recall.t) ** 3); if (p.recall.t >= 1 || p.locked) p.recall = null; }
@@ -782,6 +788,14 @@ function showWin(meta, text) {
   $('win').classList.remove('hidden');
 }
 
+const realThumbs = {};
+const realThumbAsked = new Set();
+/** 解放された絵のカードには、本物の絵を差し込む */
+function fetchRealThumb(key) {
+  if (realThumbAsked.has(key)) return;
+  realThumbAsked.add(key);
+  loadReal(key).then((url) => { if (url) { realThumbs[key] = url; if (!$('menu').classList.contains('hidden')) renderGallery(); } });
+}
 function renderGallery() {
   const list = $('gallery'); list.innerHTML = '';
   const nx = nextLevel();
@@ -793,7 +807,8 @@ function renderGallery() {
     const el = document.createElement('button');
     el.className = 'lv' + (done ? ' done' : '') + (open ? '' : ' locked') + (m === nx ? ' next' : '');
     el.disabled = !open;
-    const th = thumbs[m.key];
+    const th = realThumbs[m.key] ?? thumbs[m.key];
+    if (open && !realThumbs[m.key]) fetchRealThumb(m.key);
     el.innerHTML = `<div class="lv-thumb" style="aspect-ratio:${m.size[1]}/${m.size[0]};${th && open ? `background-image:url(${th})` : ''}">${open ? (th ? '' : `<span>${m.no}</span>`) : '<span>🔒</span>'}</div>
       <div class="lv-body"><small>${m.no} ・ ${ttier(tierOf(i))} ・ ${t('pieces', { n: m.pieces })}</small><b>${open ? ttitle(m) : '？？？'}</b><small>${open ? t('year', { y: m.year }) : t('locked')}${done ? ' ・ ' + t('restored') : ''}</small></div>`;
     if (open) el.addEventListener('click', () => { sound.unlock(); sound.sfx('click'); start(m.key); });
@@ -802,6 +817,7 @@ function renderGallery() {
 }
 
 async function start(key) {
+  sound.unlock(); // 音はページを開いたときに準備済み。ここで鳴らせる状態にする
   level?.exit?.();
   level = null;
   const meta = LEVELS.find((m) => m.key === key);
