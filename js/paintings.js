@@ -78,18 +78,6 @@ const sky = (W, H, more = {}) => ({ angle: F.flow(0.15, 0.3), accents: acc(0xa8d
  * 作品
  * ========================================================= */
 export const PAINTINGS = {
-  /* ---------- 花咲くアーモンドの木の枝 ---------- */
-  almond: {
-    // 本物の絵の画像から起こす（空と、3つに分けた枝）
-    photo: 'assets/photo/almond',
-    size: [73.3, 92.4], fov: 40, horizon: 0.5, noGround: true, far: 18,
-    pieces: [
-      { name: '右上の枝', air: 9 },
-      { name: '左の枝', air: 7 },
-      { name: '幹と右下の枝', air: 5 },
-    ],
-  },
-
   /* ---------- ひまわり ---------- */
   sunflowers: {
     size: [92.1, 73], fov: 38, horizon: 0.42, backRow: 0.79, eyeH: 1.2, outline: 3.2, outlineColor: [70, 50, 20],
@@ -126,40 +114,6 @@ export const PAINTINGS = {
         g.ell(43, '#7a9a38', 0.72, 0.62, 0.05, 0.018, 0.4);
         sunflower(g, 0.74, 0.56, 0.08, R, true); sunflower(g, 0.81, 0.39, 0.07, R); sunflower(g, 0.46, 0.6, 0.05, R);
       } },
-    ],
-  },
-
-  /* ---------- 種まく人 ---------- */
-  sower: {
-    size: [64, 80.5], fov: 44, horizon: 0.38, far: 70, outline: 3, outlineColor: [40, 30, 70],
-    regions: (W, H) => ({
-      1: { angle: F.around(W, H, 0.5, 0.26), accents: acc(0xf0f0a0, 0xc8d060, 0xe8e070, 0xa8c070), accentP: 0.3, outline: false },
-      2: { angle: F.V, accents: acc(0xf0c840, 0xc89020, 0xe8a030), accentP: 0.3, len: 0.7 },
-      3: { angle: F.V, accents: acc(0xc87050) },
-      10: { angle: F.toward(W, H, 0.5, 0.38), accents: acc(0xd88a3a, 0x3a3a90, 0x8a7ad0, 0xe0a050), accentP: 0.35, len: 1.2, spread: 0.12 },
-      50: { angle: F.around(W, H, 0.5, 0.25), accents: acc(0xf8e878, 0xe8b020), accentP: 0.3, outline: false },
-      51: { angle: F.flow(-0.6, 0.5), accents: acc(0x1a2a6a, 0x4a6ac0) }, 52: { angle: F.V },
-      53: { angle: F.rand(), len: 0.5 }, 54: { angle: F.rand(), accents: acc(0xd8883a, 0x2a2a6a), accentP: 0.4, len: 0.6 },
-    }),
-    background(g) {
-      g.vgrad(1, [[0, '#c8cc6a'], [0.7, '#e2dc80'], [1, '#ece49a']], 0, 0, 1, 0.33);
-      g.vgrad(2, [[0, '#e6be3c'], [1, '#d8a030']], 0, 0.3, 1, 0.12);
-      for (const x of [0.8, 0.86, 0.92]) g.rect(3, '#c87a5a', x, 0.27, 0.04, 0.035).poly(3, '#a84a3a', [[x - 0.005, 0.27], [x + 0.02, 0.25], [x + 0.045, 0.27]]);
-    },
-    ground(g) { g.vgrad(10, [[0, '#6a5aa8'], [0.5, '#5a4e9a'], [1, '#4a4688']], 0, 0.38, 1, 0.62); },
-    pieces: [
-      { name: '太陽', air: 60, draw(g) { g.ell(50, '#f0d23a', 0.5, 0.24, 0.13); g.ell(50, '#f6e47a', 0.5, 0.24, 0.07); } },
-      { name: 'カラス', base: 0.6, draw(g, R) { for (const [x, y] of [[0.66, 0.58], [0.72, 0.56], [0.77, 0.6]]) { g.ell(53, '#1a1a24', x, y, 0.018, 0.012); g.ell(53, '#1a1a24', x + 0.014, y - 0.012, 0.007); } } },
-      { name: '種まく人', base: 0.82, draw(g) {
-        g.poly(51, '#2a4a9a', [[0.25, 0.48], [0.33, 0.47], [0.36, 0.62], [0.3, 0.64], [0.24, 0.62]]);
-        g.line(51, '#2a4a9a', 0.022, [[0.32, 0.5], [0.4, 0.55], [0.44, 0.52]]);
-        g.line(51, '#24388a', 0.024, [[0.27, 0.62], [0.22, 0.81]]);
-        g.line(51, '#24388a', 0.024, [[0.31, 0.62], [0.37, 0.8]]);
-        g.ell(52, '#d8a070', 0.29, 0.44, 0.022);
-        g.ell(52, '#e0c060', 0.29, 0.42, 0.03, 0.012);
-        g.ell(52, '#d8c8a0', 0.25, 0.55, 0.025, 0.04);
-      } },
-      { name: '手前の土くれ', base: 1.0, draw(g, R) { for (let k = 0; k < 14; k++) g.ell(54, ['#4a3a8a', '#d0803a', '#6a5ab0'][k % 3], 0.45 + R() * 0.5, 0.88 + R() * 0.1, 0.02 + R() * 0.025, 0.012 + R() * 0.012); } },
     ],
   },
 
@@ -258,38 +212,6 @@ export const PAINTINGS = {
       { name: '右の茂み', base: 0.75, draw(g) { g.blob(36, '#2a5a30', [[0.78, 0.75], [0.8, 0.6], [0.9, 0.56], [1, 0.58], [1, 0.75]]); } },
       { name: '歩く女性', base: 0.87, draw(g) { figure(g, 30, 0.24, 0.87, 0.14, '#2a3a8a', '#e0b090', '#f0f0f0', true); } },
       { name: '手前の花', base: 1.0, draw(g, R) { for (let k = 0; k < 40; k++) g.ell(38, ['#f8f4e0', '#f0d040', '#5a9a3a'][k % 3], 0.6 + R() * 0.4, 0.88 + R() * 0.11, 0.008 + R() * 0.008); } },
-    ],
-  },
-
-  /* ---------- カラスのいる麦畑 ---------- */
-  crows: {
-    size: [50.5, 103], fov: 32, horizon: 0.47, far: 70, outline: 3, outlineColor: [20, 20, 40],
-    regions: (W, H) => ({
-      1: { angle: F.swirl(W, H, [[0.3, 0.2, 0.08, 1], [0.7, 0.15, 0.1, -1]]), accents: acc(0x0f2270, 0x3a64c0, 0x8fb0d8, 0x1a3a8a), accentP: 0.3, len: 1.2, outline: false },
-      10: { angle: F.flow(-1.3, 0.5), accents: acc(0xf0d050, 0xc88a18, 0xe8b830, 0x8a6a20), accentP: 0.35, len: 1.2 },
-      11: { angle: F.toward(W, H, 0.5, 0.47), accents: acc(0x2a6a2a, 0x6aa040), accentP: 0.3 },
-      12: { angle: F.toward(W, H, 0.5, 0.47), accents: acc(0xc85a2a, 0xe08a4a), accentP: 0.3 },
-      60: { angle: F.flow(0.2, 0.6), len: 0.4 },
-      62: { angle: F.flow(-1.4, 0.6), accents: acc(0xf8e070, 0xc88a18), accentP: 0.35, len: 0.9 },
-    }),
-    background(g) {
-      g.vgrad(1, [[0, '#132a78'], [0.7, '#24489c'], [1, '#3a64b0']], 0, 0, 1, 0.5);
-      g.paint('#7fa0d0', (c, X, Y) => { c.ellipse(X(0.3), Y(0.3), X(0.08), Y(0.06), 0, 0, 7); c.ellipse(X(0.75), Y(0.32), X(0.06), Y(0.05), 0, 0, 7); });
-    },
-    ground(g) {
-      g.vgrad(10, [[0, '#d8a828'], [1, '#e2b430']], 0, 0.47, 1, 0.53);
-      g.poly(11, '#3a7a3a', [[0.38, 1], [0.62, 1], [0.52, 0.5], [0.48, 0.5]]);
-      g.poly(12, '#c86a3a', [[0.44, 1], [0.56, 1], [0.505, 0.52], [0.495, 0.52]]);
-      g.poly(11, '#3a7a3a', [[0, 0.78], [0, 0.92], [0.26, 0.55], [0.22, 0.55]]);
-      g.poly(11, '#3a7a3a', [[1, 0.8], [1, 0.95], [0.78, 0.6], [0.82, 0.56]]);
-    },
-    pieces: [
-      { name: '遠くのカラス', air: 40, draw(g, R) { for (let k = 0; k < 5; k++) crow(g, 0.62 + R() * 0.12, 0.2 + R() * 0.1, 0.008, R); } },
-      { name: '右のカラス', air: 26, draw(g, R) { for (let k = 0; k < 5; k++) crow(g, 0.78 + R() * 0.16, 0.12 + R() * 0.18, 0.012, R); } },
-      { name: '中央のカラス', air: 18, draw(g, R) { for (let k = 0; k < 5; k++) crow(g, 0.42 + R() * 0.14, 0.24 + R() * 0.16, 0.014, R); } },
-      { name: '左上のカラス', air: 14, draw(g, R) { for (let k = 0; k < 4; k++) crow(g, 0.08 + R() * 0.18, 0.08 + R() * 0.16, 0.016, R); } },
-      { name: '低く飛ぶカラス', air: 9, draw(g, R) { for (let k = 0; k < 3; k++) crow(g, 0.28 + R() * 0.12, 0.42 + R() * 0.08, 0.02, R); } },
-      { name: '手前の麦', base: 1.0, draw(g, R) { for (let k = 0; k < 50; k++) { const x = R(); g.line(62, ['#f0c840', '#d8a020', '#e8b830'][k % 3], 0.004, [[x, 1], [x + (R() - 0.5) * 0.03, 0.82 + R() * 0.1]]); } } },
     ],
   },
 
@@ -405,51 +327,4 @@ export const PAINTINGS = {
     ],
   },
 
-  /* ---------- 夜のカフェ ---------- */
-  nightcafe: {
-    size: [72.4, 92.1], fov: 50, horizon: 0.42, backRow: 0.56, outline: 3.6, outlineColor: [40, 20, 20], eyeH: 1.6,
-    regions: (W, H) => ({
-      1: { angle: F.V, accents: acc(0xd03a2a, 0x8a1a1a, 0xe85a3a), accentP: 0.3 },
-      2: { angle: F.Hz, accents: acc(0x3a8a4a, 0x1a5a2a, 0x6aa050), accentP: 0.3 },
-      3: { angle: F.V, accents: acc(0xf0c060, 0xe8a030), accentP: 0.3 },
-      10: { angle: F.toward(W, H, 0.5, 0.42), accents: acc(0xe8c060, 0xc89040, 0xf0d880), accentP: 0.35, len: 1.3, spread: 0.12 },
-      20: { angle: F.Hz, accents: acc(0x3a8a3a, 0x1a5a2a), accentP: 0.3 }, 21: { angle: F.V },
-      30: { angle: F.V }, 31: { angle: F.V },
-      32: { angle: F.Hz, accents: acc(0x7a4a2a) }, 33: { angle: F.V, accents: acc(0x5a8a3a, 0xc8a030) },
-      50: { angle: F.around(W, H, 0.3, 0.17), accents: acc(0xf8f080, 0x8ac040, 0xe8a030), accentP: 0.35, outline: false, len: 0.6 },
-      52: { angle: F.around(W, H, 0.7, 0.17), accents: acc(0xf8f080, 0x8ac040, 0xe8a030), accentP: 0.35, outline: false, len: 0.6 },
-      60: { angle: F.Hz }, 61: { angle: F.V },
-    }),
-    background(g) {
-      g.rect(1, '#b8302a', 0, 0, 1, 1);
-      g.vgrad(2, [[0, '#2e7a40'], [1, '#3a8a4a']], 0, 0, 1, 0.13);
-      g.rect(3, '#e8b050', 0.45, 0.3, 0.09, 0.26);
-      g.ell(3, '#f0d060', 0.5, 0.2, 0.025);
-    },
-    ground(g) { g.vgrad(10, [[0, '#d8a848'], [1, '#e8bc58']], 0, 0.56, 1, 0.44); },
-    pieces: [
-      { name: '奥のカウンター', relief: 'box', base: 0.6, draw(g) {
-        g.rect(32, '#8a5a3a', 0.62, 0.48, 0.24, 0.12);
-        for (let k = 0; k < 6; k++) g.rect(33, ['#4a8a3a', '#c8a030', '#3a6a3a'][k % 3], 0.64 + k * 0.035, 0.42, 0.012, 0.06);
-      } },
-      { name: '左のランプ', air: 9, draw(g) { for (const x of [0.22, 0.36]) { g.ell(50, '#e8d060', x, 0.17, 0.05); g.ell(50, '#f8f0a0', x, 0.17, 0.02); } } },
-      { name: '右のランプ', air: 9, draw(g) { for (const x of [0.64, 0.78]) { g.ell(52, '#e8d060', x, 0.17, 0.05); g.ell(52, '#f8f0a0', x, 0.17, 0.02); } } },
-      { name: '白い服の主人', base: 0.66, draw(g) { figure(g, 60, 0.58, 0.66, 0.2, '#f2eee0', '#e0b090', null, false); } },
-      { name: 'ビリヤード台', relief: 'box', base: 0.73, draw(g) {
-        g.poly(20, '#3a8a3a', [[0.34, 0.6], [0.62, 0.6], [0.66, 0.68], [0.3, 0.68]]);
-        g.rect(21, '#5a3a24', 0.3, 0.68, 0.36, 0.02);
-        for (const x of [0.32, 0.47, 0.63]) g.line(21, '#3a2a1a', 0.008, [[x, 0.69], [x, 0.73]]);
-        g.ell(21, '#f8f8f0', 0.44, 0.64, 0.006); g.ell(21, '#d83a2a', 0.5, 0.63, 0.006);
-      } },
-      { name: '左の卓と客', base: 0.82, draw(g) {
-        g.ell(30, '#e8e0c0', 0.14, 0.72, 0.07, 0.016); g.line(30, '#3a2a1a', 0.006, [[0.14, 0.72], [0.14, 0.82]]);
-        figure(g, 30, 0.06, 0.8, 0.16, '#3a4a6a', '#d8a080', '#3a3a3a');
-        figure(g, 30, 0.22, 0.8, 0.15, '#6a4a3a', '#d8a080', null, true);
-      } },
-      { name: '右の卓', base: 0.95, draw(g) {
-        g.ell(30, '#f0e8d0', 0.82, 0.82, 0.1, 0.022); g.line(30, '#3a2a1a', 0.008, [[0.82, 0.82], [0.82, 0.95]]);
-        g.rect(31, '#3a7a4a', 0.78, 0.77, 0.012, 0.05); g.rect(31, '#f0f0e0', 0.85, 0.79, 0.014, 0.03);
-      } },
-    ],
-  },
 };

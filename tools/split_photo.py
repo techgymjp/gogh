@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """本物の絵の画像を「背景」と「ピース（切り抜き）」に分ける。
 
-  python3 tools/split_photo.py almond
+  python3 tools/split_photo.py langlois
 
 - 背景色（HSVの色相・彩度の範囲）に当てはまる画素を背景、それ以外を前景（ピース）とみなす
 - 前景は、各ピースの多角形（割合座標）に入る画素ごとに振り分ける（どれにも入らなければ最後のピース）
@@ -21,17 +21,6 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # 作品ごとの分け方。polys は [x, y]（幅・高さに対する割合）
 SPECS = {
-    'almond': {
-        'src': 'assets/real/almond.jpg',
-        'bg_hue': (172, 216),   # 青緑の空（度）
-        'bg_sat': 0.16,
-        'bg_val': (0.25, 0.95),
-        'pieces': [
-            {'name': '右上の枝', 'poly': [[0.36, 0], [1, 0], [1, 0.5], [0.8, 0.44], [0.6, 0.4], [0.5, 0.36], [0.36, 0.26]]},
-            {'name': '左の枝', 'poly': [[0, 0], [0.36, 0], [0.36, 0.26], [0.42, 0.46], [0.36, 0.56], [0.3, 0.7], [0.36, 1], [0, 1]]},
-            {'name': '幹と右下の枝', 'poly': None},
-        ],
-    },
     # 跳ね橋：空と川（青）を背景に。parts の mode は 'all'（多角形の中すべて）か 'key'（多角形の中の青くない所）
     'langlois': {
         'src': 'assets/real/langlois.jpg',
@@ -172,4 +161,4 @@ def main(key):
 
 
 if __name__ == '__main__':
-    main(sys.argv[1] if len(sys.argv) > 1 else 'almond')
+    main(sys.argv[1] if len(sys.argv) > 1 else 'langlois')
