@@ -1,5 +1,5 @@
 // 《夜のカフェ》（1888年、イェール大学美術館）を現実に再現した店として3Dで作る
-// 動かない：赤い壁・緑の天井・黄色い床・腰板・時計・奥の部屋への戸口・奥の2つのランプ
+// 動かない：赤い壁・緑の天井・黄色い床・腰板・奥の部屋への戸口
 // 動かせる（ピース）：ビリヤード台、カウンター、主人、手前の2つのランプ、3つの卓
 import * as THREE from 'three';
 import { cnv, tex, brushed, planks, M, box, cyl, soft, makePieces, finishWorld, scatterFloor } from './world_common.js';
@@ -119,6 +119,15 @@ function makeTable(m, items = 'glasses') {
   return g;
 }
 
+function wallClock(m) {
+  const g = new THREE.Group();
+  const clock = cyl(0.26, 0.26, 0.05, m.clock, 0, 0, 0.04, 28); clock.rotation.x = Math.PI / 2; g.add(clock);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.27, 0.025, 8, 32), m.dark); rim.position.z = 0.06; g.add(rim);
+  const hand = box(0.02, 0.18, 0.01, m.dark, 0, 0.05, 0.075); hand.rotation.z = 0.8; g.add(hand);
+  g.add(box(0.02, 0.13, 0.01, m.dark, 0, 0.04, 0.075));
+  return g;
+}
+
 function makeRoom(m) {
   const g = new THREE.Group();
   const { x0, x1, z0, z1, h } = ROOM, W = x1 - x0, D = z1 - z0;
@@ -147,9 +156,6 @@ function makeRoom(m) {
   g.add(back);
   g.add(box(0.28, dh, 0.04, M({ color: 0x3a6a5a }), dx - dw / 2 + 0.14, dh / 2, z0 + 0.03));
   // 時計
-  const clock = cyl(0.26, 0.26, 0.05, m.clock, -0.2, 3.0, z0 + 0.04, 28); clock.rotation.x = Math.PI / 2; g.add(clock);
-  const hand = box(0.02, 0.18, 0.01, m.dark, -0.2, 3.05, z0 + 0.075); hand.rotation.z = 0.8; g.add(hand);
-  g.add(box(0.02, 0.13, 0.01, m.dark, -0.2, 3.04, z0 + 0.075));
   return g;
 }
 
@@ -165,17 +171,26 @@ export async function buildWorldNightCafe(renderer) {
   Object.assign(key.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4, near: 1, far: 15 });
   root.add(key);
   // 奥の2つのランプは動かない
-  for (const [x, z] of [[-1.9, -4.0], [1.7, -4.2]]) { const l = makeLamp(m, halo, true); l.position.set(x, 2.75, z); root.add(l); }
 
+  const seated = (body, opt, x, z, ry) => () => { const g = new THREE.Group(); const p = makePerson(m, body, { seated: true, ...opt }); p.position.set(x, 0, z); p.rotation.y = ry; g.add(p); return g; };
+  const chairAt = (list) => () => { const g = new THREE.Group(); for (const [x, z, ry] of list) { const c = makeChair(m); c.position.set(x, 0, z); c.rotation.y = ry; g.add(c); } return g; };
   const defs = [
     { name: 'ビリヤード台', make: () => makeBilliard(m), type: 'floor', pos: [0.2, 0, -1.9], rot: 0.45, r: 1.0 },
     { name: 'カウンター', make: () => makeCounter(m), type: 'floor', pos: [-0.2, 0, -4.4], rot: 0, r: 0.6 },
     { name: '白い服の主人', make: () => makePerson(m, m.coat, { cap: m.dark }), type: 'floor', pos: [1.4, 0, -2.7], rot: -0.3, r: 0.3 },
+    { name: '時計', make: () => wallClock(m), type: 'air', scatterY: 1.0, pos: [-0.2, 3.0, ROOM.z0], rot: 0, r: 0.3, snapR: 0.4 },
+    { name: '奥の左のランプ', make: () => makeLamp(m, halo, true), type: 'air', scatterY: 1.25, pos: [-1.9, 2.75, -4.0], rot: 0, r: 0.3 },
+    { name: '奥の右のランプ', make: () => makeLamp(m, halo, true), type: 'air', scatterY: 1.25, pos: [1.7, 2.75, -4.2], rot: 0, r: 0.3 },
     { name: '左のランプ', make: () => makeLamp(m, halo, true), type: 'air', scatterY: 1.25, pos: [-1.6, 2.75, -2.2], rot: 0, r: 0.3 },
     { name: '右のランプ', make: () => makeLamp(m, halo, true), type: 'air', scatterY: 1.25, pos: [1.3, 2.75, -1.4], rot: 0, r: 0.3 },
-    { name: '左の卓と客', make: () => { const g = makeTable(m, 'glasses'); const p = makePerson(m, m.blue, { seated: true, cap: m.dark }); p.position.set(-0.45, 0, 0.1); p.rotation.y = 1.4; g.add(p); const c = makeChair(m); c.position.set(-0.45, 0, 0.1); c.rotation.y = 1.4; g.add(c); return g; }, type: 'floor', pos: [-2.3, 0, -3.0], rot: 0, r: 0.5 },
-    { name: '右の卓と客', make: () => { const g = makeTable(m, 'bottle'); const p = makePerson(m, m.brown, { seated: true, slump: true }); p.position.set(0.5, 0, 0.05); p.rotation.y = -1.6; g.add(p); const c = makeChair(m); c.position.set(0.5, 0, 0.05); c.rotation.y = -1.6; g.add(c); return g; }, type: 'floor', pos: [2.3, 0, -2.0], rot: 0, r: 0.5 },
-    { name: '手前の卓と椅子', make: () => { const g = makeTable(m, 'glasses'); for (const [x, z, ry] of [[0.45, 0.2, -1.2], [-0.2, 0.5, 2.8]]) { const c = makeChair(m); c.position.set(x, 0, z); c.rotation.y = ry; g.add(c); } return g; }, type: 'floor', pos: [-2.1, 0, -0.2], rot: 0, r: 0.6 },
+    { name: '左の卓', make: () => makeTable(m, 'glasses'), type: 'floor', pos: [-2.3, 0, -3.0], rot: 0, r: 0.4 },
+    { name: '左の椅子', make: chairAt([[-0.45, 0.1, 1.4]]), type: 'floor', pos: [-2.3, 0, -3.0], rot: 0, r: 0.3, recenter: true },
+    { name: '青い服の客', make: seated(m.blue, { cap: m.dark }, -0.45, 0.1, 1.4), type: 'floor', pos: [-2.3, 0, -3.0], rot: 0, r: 0.3, recenter: true, needs: ['左の椅子'] },
+    { name: '右の卓', make: () => makeTable(m, 'bottle'), type: 'floor', pos: [2.3, 0, -2.0], rot: 0, r: 0.4 },
+    { name: '右の椅子', make: chairAt([[0.5, 0.05, -1.6]]), type: 'floor', pos: [2.3, 0, -2.0], rot: 0, r: 0.3, recenter: true },
+    { name: 'うつぶせの客', make: seated(m.brown, { slump: true }, 0.5, 0.05, -1.6), type: 'floor', pos: [2.3, 0, -2.0], rot: 0, r: 0.3, recenter: true, needs: ['右の椅子'] },
+    { name: '手前の卓', make: () => makeTable(m, 'glasses'), type: 'floor', pos: [-2.1, 0, -0.2], rot: 0, r: 0.4 },
+    { name: '手前の椅子', make: chairAt([[0.45, 0.2, -1.2], [-0.2, 0.5, 2.8]]), type: 'floor', pos: [-2.1, 0, -0.2], rot: 0, r: 0.4, recenter: true },
   ];
   const pieces = makePieces(root, defs, () => {});
   THREE.ColorManagement.enabled = cm;
