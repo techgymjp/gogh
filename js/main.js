@@ -11,7 +11,8 @@ import { buildWorldNightCafe } from './world_nightcafe.js';
 import { buildWorldSunflowers } from './world_sunflowers.js';
 import { buildWorldLanglois } from './world_langlois.js';
 import { buildWorldYellowHouse } from './world_yellowhouse.js';
-const WORLDS = { sunflowers: buildWorldSunflowers, langlois: buildWorldLanglois, yellowhouse: buildWorldYellowHouse, bedroom: buildWorldBedroom, nightcafe: buildWorldNightCafe };
+import { buildWorldAuvers } from './world_auvers.js';
+const WORLDS = { auvers: buildWorldAuvers, sunflowers: buildWorldSunflowers, langlois: buildWorldLanglois, yellowhouse: buildWorldYellowHouse, bedroom: buildWorldBedroom, nightcafe: buildWorldNightCafe };
 
 THREE.ColorManagement.enabled = false;
 
