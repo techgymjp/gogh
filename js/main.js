@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { buildBedroom, scatter, setWallPose, PW, PH } from './bedroom.js';
+import { buildBedroom, scatter, setWallPose as setWallPoseOld, PW, PH } from './bedroom.js';
 import { paintStarry, buildStarry, SW, SH } from './starry.js';
 import { sound } from './audio.js';
 import { buildDiorama } from './diorama.js';
 import { PAINTINGS } from './paintings.js';
 import { LEVELS, tierOf } from './levels.js';
+import { buildWorldBedroom } from './world_bedroom.js';
 
 THREE.ColorManagement.enabled = false;
 
@@ -165,7 +166,9 @@ async function loadPlace(meta) {
   if (cache[meta.key]) return cache[meta.key];
   showLoading(true, `《${meta.title}》を描いています…`);
   let data;
-  if (meta.type === 'bedroom') {
+  if (meta.type === 'world') {
+    data = await buildWorldBedroom(renderer);
+  } else if (meta.type === 'bedroom') {
     const d = await buildBedroom(renderer, (f, name) => setLoad(f, `${name} に絵の具を置いています`));
     const R = d.ROOM;
     data = { ...d, kind: 'place', bounds: { x0: R.x0, x1: R.x1, z0: R.z0, z1: 0.2 },
@@ -183,6 +186,7 @@ async function loadPlace(meta) {
 
 function placeLevel(data, meta) {
   const { root, cam, pieces } = data;
+  const setWallPose = data.setWallPose ?? setWallPoseOld;
   scene = new THREE.Scene();
   scene.background = new THREE.Color(data.bg);
   scene.add(root);
@@ -209,10 +213,22 @@ function placeLevel(data, meta) {
   controls.minAzimuthAngle = sph0.theta - 0.55; controls.maxAzimuthAngle = sph0.theta + 0.55;
   controls.minPolarAngle = Math.max(0.05, sph0.phi - 0.35); controls.maxPolarAngle = Math.min(Math.PI - 0.05, sph0.phi + 0.3);
   controls.enabled = false;
-  const fovIn = () => frameFov(cam.fov);
+  let fovIn = () => frameFov(cam.fov);
+  // 現実に再現した世界（free）：額縁なし。部屋の中を自由に見回す。「画家の目」で絵と同じ構図に
+  const free = !!data.free;
+  renderer.outputColorSpace = free ? THREE.SRGBColorSpace : THREE.LinearSRGBColorSpace;
+  if (free) {
+    pivot.copy(data.freeTarget);
+    playPos.copy(pivot).add(data.playOffset ?? new THREE.Vector3(0.9, 0.85, 1.9));
+    controls.target.copy(pivot);
+    controls.minDistance = 0.3; controls.maxDistance = 4.2;
+    controls.minAzimuthAngle = -Infinity; controls.maxAzimuthAngle = Infinity;
+    controls.minPolarAngle = 0.25; controls.maxPolarAngle = Math.PI * 0.62;
+    fovIn = () => 62;
+  }
   view.position.copy(cam.position); view.quaternion.copy(cam.quaternion);
-  view.fov = frameFov(cam.fov); view.updateProjectionMatrix();
-  showFrame(true);
+  view.fov = free ? cam.fov : frameFov(cam.fov); view.updateProjectionMatrix();
+  showFrame(!free);
   let intro = { phase: 'show', t: 0 };
   toast(`これが本来の《${meta.title}》。よく覚えておいて…`, 2600);
 
@@ -256,7 +272,9 @@ function placeLevel(data, meta) {
   let moves = 0, hints = 0, sel = null, drag = null, hover = null, eyeMode = false, won = false;
   let ghost = null;
 
-  $('hud-help').textContent = '摘むと正しい向きに。正しい場所へ近づけるとピタッとはまります。重なり合う物は奥から順に（薄い名札はまだ置けない物）。空いた所をドラッグすると額縁の中をのぞき込めます。迷ったら「画家の目」（Space）。';
+  $('hud-help').textContent = free
+    ? '散らばった家具や額縁を摘むと正しい向きに。正しい場所へ運ぶとピタッとはまります。重なり合う物は奥から順に。空いた所をドラッグで見回し、ホイールで前後。「画家の目」（Space）で絵と同じ構図に。'
+    : '摘むと正しい向きに。正しい場所へ近づけるとピタッとはまります。重なり合う物は奥から順に（薄い名札はまだ置けない物）。空いた所をドラッグすると額縁の中をのぞき込めます。迷ったら「画家の目」（Space）。';
   $('btn-eye').textContent = '画家の目';
   $('meter').classList.add('hidden');
 
@@ -330,13 +348,13 @@ function placeLevel(data, meta) {
 
 
   function eyePose() {
-    return { pos: cam.position.clone(), quat: cam.quaternion.clone(), fov: frameFov(cam.fov) };
+    return { pos: cam.position.clone(), quat: cam.quaternion.clone(), fov: free ? cam.fov : frameFov(cam.fov) };
   }
   function toEye() {
     const e = eyePose();
     sfx.eye();
-    flyTo(e.pos, e.quat, e.fov, 1.0, () => { if (!won) { controls.target.copy(pivot); controls.enabled = true; controls.update(); } });
-    toast('画家の目：ここからだけ、絵が正しく見える', 2200);
+    flyTo(e.pos, e.quat, e.fov, 1.0, () => { if (!won) { controls.target.copy(free ? cam.position.clone().addScaledVector(cam.getWorldDirection(new THREE.Vector3()), 2.6) : pivot); controls.enabled = true; controls.update(); } });
+    toast(free ? '画家の目：ゴッホが描いたのと同じ構図で見えます' : '画家の目：ここからだけ、絵が正しく見える', 2200);
   }
 
   function hint() {
@@ -374,7 +392,7 @@ function placeLevel(data, meta) {
     setTimeout(() => sfx.win(), 900);
     const e = eyePose();
     flyTo(e.pos, e.quat, e.fov, 2.2, () => {
-      showFrame(true);
+      showFrame(!free);
       const sec = Math.round((performance.now() - startTime) / 1000);
       showWin(meta, `${Math.floor(sec / 60)}分${sec % 60}秒・操作 ${moves} 回・ヒント ${hints} 回・カンニング ${cheats} 回。すべてのピースが、画家の目から見た一枚の絵に戻りました。`);
     });
@@ -457,6 +475,12 @@ function placeLevel(data, meta) {
     update(dt, t) {
       if (intro) stepIntro(dt);
       if (view.position.y < 0.15 && !tween) view.position.y = 0.15;
+      const B = data.camBox;
+      if (B && !tween) { // 部屋の外へは出ない
+        view.position.x = THREE.MathUtils.clamp(view.position.x, B.x0, B.x1);
+        view.position.y = THREE.MathUtils.clamp(view.position.y, B.y0, B.y1);
+        view.position.z = THREE.MathUtils.clamp(view.position.z, B.z0, B.z1);
+      }
       for (const o of wallItems) o.visible = wallVisible(o.userData.onWall);
       for (const p of pieces) if (p.type === 'wall') p.group.visible = wallVisible(p.wall);
       for (const p of pieces) {
@@ -495,6 +519,7 @@ async function loadStarry() {
 }
 
 function starryLevel(painted, meta) {
+  renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
   const S = buildStarry(painted, (Math.random() * 1e9) | 0);
   scene = new THREE.Scene();
   scene.background = new THREE.Color(0x070a16);

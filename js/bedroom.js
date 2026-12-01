@@ -76,7 +76,7 @@ function floorTexture() {
 }
 
 /* ---------- 額の中身（小さな絵） ---------- */
-function miniCanvas(kind) {
+export function miniCanvas(kind) {
   const [c, x] = cnv(128, 160);
   if (kind === 'portrait1') { // 自画像
     x.fillStyle = '#7a9fb8'; x.fillRect(0, 0, 128, 160);

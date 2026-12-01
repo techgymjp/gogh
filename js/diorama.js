@@ -337,13 +337,13 @@ function reliefGeometry(guide, crop, depth, anchor, def, { W, onPlaneZ, vp, wpp 
 }
 
 /** 重なっている2つのピースは、画家の目から遠い方を先に置く（重ならなければ順不同） */
-export function computeOrderByMask(pieces, eye) {
+export function computeOrderByMask(pieces, eye, minOverlap = 150) {
   for (const p of pieces) { p.after = []; p.dist = new THREE.Box3().setFromObject(p.group).getCenter(new THREE.Vector3()).distanceTo(eye); }
   for (let i = 0; i < pieces.length; i++) for (let j = i + 1; j < pieces.length; j++) {
     const a = pieces[i].mask, b = pieces[j].mask;
     let n = 0;
     for (let k = 0; k < a.length; k++) n += a[k] & b[k];
-    if (n < 150) continue;
+    if (n < minOverlap) continue;
     const [farP, nearP] = pieces[i].dist > pieces[j].dist ? [pieces[i], pieces[j]] : [pieces[j], pieces[i]];
     nearP.after.push(farP);
   }
