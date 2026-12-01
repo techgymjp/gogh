@@ -150,7 +150,8 @@ export function scatterFloor(pieces, seed, room) {
     for (let t = 0; t < 400 && !best; t++) {
       const mg = (p.r ?? 0.3) * 0.8;
       const v = new THREE.Vector3(room.x0 + mg + R() * (room.x1 - room.x0 - 2 * mg), p.scatterY ?? p.home.pos.y, room.z0 + mg + R() * (room.zMax - room.z0 - mg));
-      if (v.distanceTo(p.home.pos) < 1.0 || placed.some((q) => Math.hypot(q.x - v.x, q.z - v.z) < 0.7 + (p.r ?? 0.3) * 0.6)) continue;
+      const hx = Math.hypot(v.x - p.home.pos.x, v.z - p.home.pos.z);
+      if (hx < (room.minHome ?? 1.0) || placed.some((q) => Math.hypot(q.x - v.x, q.z - v.z) < (room.gap ?? 0.7) + (p.r ?? 0.3) * 0.6)) continue;
       best = v;
     }
     best ??= new THREE.Vector3(0, p.scatterY ?? p.home.pos.y, room.zMax);

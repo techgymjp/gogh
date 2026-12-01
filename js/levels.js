@@ -3,7 +3,7 @@
 // real.files は Wikimedia Commons のファイル名候補、real.search は見つからないときの検索語
 
 export const LEVELS = [
-  { key: 'sunflowers', type: 'diorama', pieces: 4, title: 'ひまわり', year: 1888, size: [92.1, 73], museum: 'ナショナル・ギャラリー（ロンドン）', music: 'day',
+  { key: 'sunflowers', type: 'world', pieces: 5, title: 'ひまわり', year: 1888, size: [92.1, 73], museum: 'ナショナル・ギャラリー（ロンドン）', music: 'day',
     real: { files: ['Vincent_Willem_van_Gogh_127.jpg'], search: 'Van Gogh Sunflowers 1888 National Gallery' } },
   { key: 'langlois', type: 'diorama', pieces: 5, title: 'アルルの跳ね橋', year: 1888, size: [54, 65], museum: 'クレラー＝ミュラー美術館（オッテルロー）', music: 'day',
     real: { files: ['Vincent_van_Gogh_-_Langlois_Bridge_at_Arles_with_Women_Washing_-_Google_Art_Project.jpg'], search: 'Langlois Bridge at Arles with Women Washing Van Gogh' } },

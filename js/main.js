@@ -8,7 +8,8 @@ import { PAINTINGS } from './paintings.js';
 import { LEVELS, tierOf } from './levels.js';
 import { buildWorldBedroom } from './world_bedroom.js';
 import { buildWorldNightCafe } from './world_nightcafe.js';
-const WORLDS = { bedroom: buildWorldBedroom, nightcafe: buildWorldNightCafe };
+import { buildWorldSunflowers } from './world_sunflowers.js';
+const WORLDS = { sunflowers: buildWorldSunflowers, bedroom: buildWorldBedroom, nightcafe: buildWorldNightCafe };
 
 THREE.ColorManagement.enabled = false;
 
