@@ -12,8 +12,8 @@ export function setLang(l) { lang = l; try { localStorage.setItem(KEY, l); } cat
 
 /* ---------- 画面の文言 ---------- */
 const UI = {
-  pageTitle: { ja: 'ゴッホの部屋 ― 3D絵画パズル', en: "Van Gogh's Rooms — 3D Painting Puzzle", nl: 'De kamers van Van Gogh — 3D-schilderijpuzzel' },
-  h1: { ja: 'ゴッホの部屋', en: "Van Gogh's Rooms", nl: 'De kamers van Van Gogh' },
+  pageTitle: { ja: 'ゴッホの世界 ― 3D絵画パズル', en: "Van Gogh's World — 3D Painting Puzzle", nl: 'De wereld van Van Gogh — 3D-schilderijpuzzel' },
+  h1: { ja: 'ゴッホの世界', en: "Van Gogh's World", nl: 'De wereld van Van Gogh' },
   lead: {
     ja: 'ゴッホが描いた場所や物が、もし現実にあったら――。絵を3Dの空間として再現し、その中で散らばった物を元の場所へ戻すパズルです。<br>すべてが元に戻ったとき、「画家の目」から見た景色は、あの一枚の絵になります。',
     en: 'What if the places and things Van Gogh painted were real? Each painting is rebuilt as a 3D space, and you put the scattered objects back where they belong.<br>When everything is back, the view from <strong>the painter\'s eye</strong> becomes the painting.',
@@ -53,6 +53,14 @@ const UI = {
   look: { ja: 'しばらく眺める', en: 'Look around', nl: 'Rondkijken' },
   share: { ja: 'シェア', en: 'Share', nl: 'Delen' },
   copyLink: { ja: 'リンクをコピー', en: 'Copy link', nl: 'Link kopiëren' },
+  privacy: { ja: 'プライバシーポリシー', en: 'Privacy policy', nl: 'Privacybeleid' },
+  adSettings: { ja: '広告の設定', en: 'Ad settings', nl: 'Advertentie-instellingen' },
+  cheatAd: { ja: '▶ カンニング', en: '▶ Peek', nl: '▶ Spieken' },
+  cheatAdTitle: { ja: '広告を見ると、本物の絵を3秒だけ見られます（1枚につき{n}回まで）', en: 'Watch an ad to see the real painting for 3 seconds (up to {n} times per painting)', nl: 'Bekijk een advertentie om het echte schilderij 3 seconden te zien (max. {n} keer per schilderij)' },
+  cheatLimit: { ja: 'この絵のカンニングは{n}回までです', en: 'You can peek up to {n} times per painting', nl: 'Je kunt maximaal {n} keer per schilderij spieken' },
+  adFail: { ja: '広告を読み込めませんでした。少し待ってからもう一度どうぞ', en: 'Could not load the ad. Please try again in a moment', nl: 'De advertentie kon niet worden geladen. Probeer het zo opnieuw' },
+  backAgain: { ja: 'もう一度押すとギャラリーに戻ります', en: 'Press back again to return to the gallery', nl: 'Druk nogmaals op terug om naar de galerij te gaan' },
+  shareCheats: { ja: '（カンニング {n} 回）', en: ' (peeked {n} times)', nl: ' ({n} keer gespiekt)' },
   copied: { ja: 'リンクをコピーしました', en: 'Link copied', nl: 'Link gekopieerd' },
   shareText: { ja: 'ゴッホの《{t}》を3Dの世界から復元しました！', en: 'I restored Van Gogh\'s "{t}" from a 3D world!', nl: 'Ik heb Van Goghs "{t}" uit een 3D-wereld hersteld!' },
   again: { ja: 'もう一度', en: 'Play again', nl: 'Opnieuw' },
@@ -74,6 +82,16 @@ const UI = {
     ja: '散らばった物を摘んで、青く光る場所へ運ぶとピタッとはまります。重なり合う物は奥から順に。空いた所をドラッグで見回し、ホイールで前後。「画家の目」（Space）で絵と同じ構図に。',
     en: 'Pick up a scattered object and bring it to the place glowing blue — it snaps in. Overlapping objects go back to front. Drag empty space to look around, scroll to move. "Painter\'s eye" (Space) shows the painting\'s view.',
     nl: 'Pak een verspreid voorwerp op en breng het naar de blauw oplichtende plek — het klikt vast. Overlappende voorwerpen van achter naar voor. Sleep in een lege plek om rond te kijken, scroll om te bewegen. "Oog van de schilder" (spatie) toont het beeld van het schilderij.',
+  },
+  helpFreeTouch: {
+    ja: '散らばった物を摘んで、青く光る場所へ運ぶとピタッとはまります。重なり合う物は奥から順に。空いた所をドラッグで見回し、ピンチで前後。「画家の目」で絵と同じ構図に。',
+    en: 'Pick up a scattered object and bring it to the place glowing blue — it snaps in. Overlapping objects go back to front. Drag empty space to look around, pinch to move. "Painter\'s eye" shows the painting\'s view.',
+    nl: 'Pak een verspreid voorwerp op en breng het naar de blauw oplichtende plek — het klikt vast. Overlappende voorwerpen van achter naar voor. Sleep in een lege plek om rond te kijken, knijp om te bewegen. "Oog van de schilder" toont het beeld van het schilderij.',
+  },
+  helpFrameTouch: {
+    ja: '摘むと正しい向きに。正しい場所へ近づけるとピタッとはまります。重なり合う物は奥から順に。空いた所をドラッグすると額縁の中をのぞき込めます。迷ったら「画家の目」。',
+    en: 'Picking a piece up turns it the right way; bring it close to its place and it snaps in. Overlapping pieces go back to front. Drag empty space to peer into the frame. Lost? Use "Painter\'s eye".',
+    nl: 'Een opgepakt stuk draait vanzelf goed; breng het bij zijn plek en het klikt vast. Overlappende stukken van achter naar voor. Sleep in een lege plek om in de lijst te kijken. Verdwaald? Gebruik "Oog van de schilder".',
   },
   helpFrame: {
     ja: '摘むと正しい向きに。正しい場所へ近づけるとピタッとはまります。重なり合う物は奥から順に。空いた所をドラッグすると額縁の中をのぞき込めます。迷ったら「画家の目」（Space）。',

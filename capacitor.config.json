@@ -1,0 +1,8 @@
+{
+  "appId": "jp.techgym.gogh",
+  "appName": "ゴッホの世界",
+  "webDir": "www",
+  "android": {
+    "backgroundColor": "#120f0c"
+  }
+}

@@ -96,7 +96,7 @@ class Sound {
   unlock() {
     this.prepare();
     if (!this.ctx) return;
-    if (this.ctx.state === 'suspended') this.ctx.resume();
+    if (this.ctx.state === 'suspended' && !this.held) this.ctx.resume();
     if (this.started) return;
     this.started = true;
     this.watchVisibility();
@@ -108,7 +108,7 @@ class Sound {
     if (this.visWatch) return; this.visWatch = true;
     document.addEventListener('visibilitychange', () => {
       if (!this.ctx) return;
-      if (document.hidden) this.ctx.suspend(); else if (this.started) this.ctx.resume();
+      if (document.hidden) this.ctx.suspend(); else if (this.started && !this.held) this.ctx.resume();
     });
   }
 

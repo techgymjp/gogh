@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>ゴッホの部屋 ― 3D絵画パズル</title>
+<title>ゴッホの世界 ― 3D絵画パズル</title>
 <meta name="description" content="ゴッホの絵を3D空間に起こし、ただ一つの「画家の視点」で絵を元通りにする3Dパズル。">
 <link rel="stylesheet" href="style.css">
 <script type="importmap">
@@ -19,7 +19,7 @@
   <div class="menu-inner">
     <p class="eyebrow">3D PAINTING PUZZLE</p>
     <div id="langs" class="langs"></div>
-    <h1 data-i18n="h1">ゴッホの部屋</h1>
+    <h1 data-i18n="h1">ゴッホの世界</h1>
     <p class="lead" data-i18n="lead"></p>
     <div class="menu-actions">
       <button id="btn-continue" class="btn primary big" data-i18n="start">はじめる</button>
@@ -28,6 +28,11 @@
     <p class="rule" data-i18n="rule"></p>
     <div id="gallery" class="gallery"></div>
     <p class="note" data-i18n="note"></p>
+    <p class="legal">
+      <span id="build-info"></span>
+      <a id="privacy-link" href="https://techgym.jp/privacy-policy/" target="_blank" rel="noopener" data-i18n="privacy">プライバシーポリシー</a>
+      <span id="ad-privacy" hidden>｜<a href="#" id="ad-privacy-link" data-i18n="adSettings">広告の設定</a></span>
+    </p>
   </div>
 </section>
 
@@ -86,14 +91,19 @@
     </div>
     <div class="share-row">
       <button id="share-native" class="btn share" data-i18n="share">シェア</button>
+      <!-- web-only -->
       <a id="share-x" class="btn share" target="_blank" rel="noopener">X</a>
       <a id="share-fb" class="btn share" target="_blank" rel="noopener">Facebook</a>
       <a id="share-line" class="btn share" target="_blank" rel="noopener">LINE</a>
+      <!-- /web-only -->
       <button id="share-copy" class="btn share" data-i18n="copyLink">リンクをコピー</button>
     </div>
   </div>
 </section>
 
+<script src="js/build-info.js"></script>
+<script src="js/ads-config.js"></script>
+<script src="js/ads.js"></script>
 <script type="module" src="js/main.js"></script>
 </body>
 </html>

@@ -23,6 +23,15 @@ const WORLDS = { starry: buildWorldStarry, cafeterrace: buildWorldCafeTerrace, r
 THREE.ColorManagement.enabled = false;
 
 const $ = (id) => document.getElementById(id);
+
+/* ---------- Android / iOS アプリ（Capacitor）。Web 版では Capacitor がないので何もしない ---------- */
+const NATIVE = !!(window.Capacitor?.isNativePlatform?.());
+const plugin = (name) => (NATIVE ? window.Capacitor.Plugins?.[name] ?? null : null);
+const Ads = window.Ads;
+const TOUCH = NATIVE || matchMedia('(pointer: coarse)').matches;
+const CHEAT_MAX = 5;            // アプリでは、広告を見てカンニングできるのは 1 枚につき 5 回まで
+const cheatByAd = () => NATIVE && Ads.canReward;
+if (NATIVE) document.body.classList.add('app');
 const canvas = $('gl');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: false });
 renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
@@ -40,7 +49,12 @@ let frameAspect = PW / PH;
 
 /* ---------- 音 ---------- */
 const sfx = new Proxy({}, { get: (_, k) => () => sound.sfx(k) });
-const unlockAudio = () => sound.unlock();
+const unlockAudio = () => { if (!Ads.showing) sound.unlock(); };
+// 広告を出している間は音を止める（ads.js から呼ばれる）
+window.Sound = {
+  suspend() { sound.held = true; sound.ctx?.suspend(); },
+  resume() { sound.held = false; if (sound.started && !document.hidden) sound.ctx?.resume(); },
+};
 addEventListener('pointerdown', unlockAudio, { capture: true });
 addEventListener('keydown', unlockAudio, { capture: true });
 function renderMute() {
@@ -94,9 +108,16 @@ async function cheat() {
   if (!level || cheatTimer) return;
   const name = level.name;
   toast(t('fetchingReal'), 1200);
+  if (cheatByAd() && cheats >= CHEAT_MAX) { toast(t('cheatLimit', { n: CHEAT_MAX }), 2600); return; }
   const url = await loadReal(name);
   if (!url) { toast(t('realFail'), 3200); return; }
   if (!level || level.name !== name) return;
+  if (cheatByAd()) {
+    // 広告を最後まで見たときだけ、本物の絵を見せる（途中で閉じたら何もしない）
+    const r = await Ads.showRewarded();
+    if (r === 'unavailable') toast(t('adFail'), 2600);
+    if (r !== 'rewarded' || !level || level.name !== name) return;
+  }
   cheats++;
   $('cheat-img').src = url;
   $('cheat-cap').textContent = capOf(level.meta);
@@ -333,7 +354,7 @@ function placeLevel(data, meta) {
   let moves = 0, hints = 0, sel = null, drag = null, hover = null, eyeMode = false, won = false;
   let ghost = null;
 
-  $('hud-help').textContent = free ? t('helpFree') : t('helpFrame');
+  $('hud-help').textContent = TOUCH ? (free ? t('helpFreeTouch') : t('helpFrameTouch')) : (free ? t('helpFree') : t('helpFrame'));
   $('btn-eye').textContent = t('eye');
   $('meter').classList.add('hidden');
 
@@ -777,7 +798,10 @@ function starryLevel(painted, meta) {
 
 /* ---------- 進みぐあい（一枚ずつ解いていく） ---------- */
 LEVELS.forEach((m, i) => { m.no = i + 1; m.index = i; });
-const unlockAll = new URLSearchParams(location.search).has('unlock');
+let unlockAll = false;
+// web-only:start
+unlockAll = new URLSearchParams(location.search).has('unlock'); // デバッグ用：?unlock で全部の絵を解放
+// web-only:end
 let cleared = new Set();
 try { cleared = new Set(JSON.parse(localStorage.getItem('gogh-cleared') || '[]')); } catch { /* 保存できない環境 */ }
 const saveCleared = () => { try { localStorage.setItem('gogh-cleared', JSON.stringify([...cleared])); } catch { /* 保存できない環境 */ } };
@@ -793,19 +817,43 @@ function showWin(meta, text) {
   $('win-next').classList.toggle('hidden', !nx);
   setupShare(meta);
   $('win').classList.remove('hidden');
+  syncBanner();
 }
+
+/* ---------- 広告の出しどころ ---------- */
+// バナーはギャラリー（トップ）と結果画面だけ。プレイ中は出さない
+function syncBanner() {
+  Ads.setBanner(!$('menu').classList.contains('hidden') || !$('win').classList.contains('hidden'));
+}
+// 全画面広告：絵を始めるとき・ギャラリーへ戻るとき・もう一度／次の絵へ進むとき、毎回出す
+let adBusy = false;
+async function withAd(fn) {
+  if (adBusy) return;
+  adBusy = true;
+  try { await Ads.showInterstitial(3000); } finally { adBusy = false; }
+  fn();
+}
+const play = (key) => withAd(() => start(key));
+const backToMenu = () => withAd(toMenu);
 
 const SHARE_URL = 'https://techgym.jp/column/claude-code-game-gogh/';
 let shareText = '';
 function setupShare(meta) {
-  shareText = t('shareText', { t: ttitle(meta) });
+  shareText = t('shareText', { t: ttitle(meta) }) + (cheats ? t('shareCheats', { n: cheats }) : '');
+  // web-only:start
   const u = encodeURIComponent(SHARE_URL), tx = encodeURIComponent(shareText);
   $('share-x').href = `https://twitter.com/intent/tweet?text=${tx}&url=${u}&hashtags=${encodeURIComponent('ゴッホ,ClaudeCode')}`;
   $('share-fb').href = `https://www.facebook.com/sharer/sharer.php?u=${u}`;
   $('share-line').href = `https://social-plugins.line.me/lineit/share?url=${u}&text=${tx}`;
-  $('share-native').classList.toggle('hidden', !navigator.share);
+  // web-only:end
+  $('share-native').classList.toggle('hidden', !navigator.share && !plugin('Share'));
 }
-$('share-native').onclick = () => navigator.share?.({ title: document.title, text: shareText, url: SHARE_URL }).catch(() => {});
+$('share-native').onclick = () => {
+  const data = { title: document.title, text: shareText, url: SHARE_URL };
+  // アプリでは Android / iOS の共有メニューを出す
+  const p = plugin('Share');
+  (p ? p.share({ ...data, dialogTitle: t('share') }) : navigator.share?.(data))?.catch?.(() => {});
+};
 $('share-copy').onclick = async () => {
   try { await navigator.clipboard.writeText(`${shareText} ${SHARE_URL}`); toast(t('copied')); }
   catch { prompt('URL', SHARE_URL); }
@@ -834,7 +882,7 @@ function renderGallery() {
     if (open && !realThumbs[m.key]) fetchRealThumb(m.key);
     el.innerHTML = `<div class="lv-thumb" style="aspect-ratio:${m.size[1]}/${m.size[0]};${th && open ? `background-image:url(${th})` : ''}">${open ? (th ? '' : `<span>${m.no}</span>`) : '<span>🔒</span>'}</div>
       <div class="lv-body"><small>${m.no} ・ ${ttier(tierOf(i))} ・ ${t('pieces', { n: m.pieces })}</small><b>${open ? ttitle(m) : '？？？'}</b><small>${open ? t('year', { y: m.year }) : t('locked')}${done ? ' ・ ' + t('restored') : ''}</small></div>`;
-    if (open) el.addEventListener('click', () => { sound.unlock(); sound.sfx('click'); start(m.key); });
+    if (open) el.addEventListener('click', () => { sound.unlock(); sound.sfx('click'); play(m.key); });
     list.appendChild(el);
   });
 }
@@ -847,6 +895,7 @@ async function start(key) {
   const meta = LEVELS.find((m) => m.key === key);
   $('win').classList.add('hidden');
   $('menu').classList.add('hidden');
+  syncBanner();
   cheats = 0;
   loadReal(key);
   sound.play(meta.music);
@@ -866,6 +915,7 @@ function toMenu() {
   $('hud').classList.add('hidden'); $('win').classList.add('hidden');
   renderGallery();
   $('menu').classList.remove('hidden');
+  syncBanner();
   sound.play('menu');
 }
 
@@ -882,21 +932,42 @@ function applyLang() {
     b.onclick = () => { setLang(code); applyLang(); sound.sfx('click'); };
     box.appendChild(b);
   }
+  if (cheatByAd()) { $('btn-cheat').textContent = t('cheatAd'); $('btn-cheat').title = t('cheatAdTitle', { n: CHEAT_MAX }); }
+  $('privacy-link').href = getLang() === 'ja' ? 'https://techgym.jp/privacy-policy/' : 'https://techgym.jp/privacy-policy-en/';
   renderMute();
   renderGallery();
 }
 applyLang();
-$('btn-continue').addEventListener('click', () => { const nx = nextLevel(); if (nx) { sound.unlock(); start(nx.key); } });
+$('btn-continue').addEventListener('click', () => { const nx = nextLevel(); if (nx) { sound.unlock(); play(nx.key); } });
 document.querySelectorAll('.btn').forEach((b) => b.addEventListener('click', () => sound.sfx('click')));
 sound.want = 'menu';
 $('btn-cheat').onclick = cheat;
-$('btn-menu').onclick = toMenu;
+$('btn-menu').onclick = backToMenu;
 $('btn-eye').onclick = () => level?.eye?.();
 $('btn-hint').onclick = () => level?.hint?.();
-$('win-menu').onclick = toMenu;
-$('win-again').onclick = () => start(level?.name ?? LEVELS[0].key);
-$('win-next').onclick = () => { const nx = LEVELS[(level?.meta?.index ?? -1) + 1]; if (nx) start(nx.key); };
-$('win-look').onclick = () => level?.look?.();
+$('win-menu').onclick = backToMenu;
+$('win-again').onclick = () => play(level?.name ?? LEVELS[0].key);
+$('win-next').onclick = () => { const nx = LEVELS[(level?.meta?.index ?? -1) + 1]; if (nx) play(nx.key); };
+$('win-look').onclick = () => { level?.look?.(); syncBanner(); };
+
+// タイトル画面：ビルド番号・広告の設定（EU など同意が必要な地域だけ）
+if (window.APP_VERSION && window.APP_VERSION !== 'dev') $('build-info').textContent = window.APP_VERSION;
+Ads.initDone.then(() => { if (Ads.privacyOptionsRequired) $('ad-privacy').hidden = false; });
+$('ad-privacy-link').addEventListener('click', (e) => { e.preventDefault(); Ads.showPrivacyOptions(); });
+syncBanner();
+
+// 戻るボタン（Android）：ギャラリーではアプリを終了、結果画面ではギャラリーへ、
+// プレイ中は誤操作で進み具合を失わないよう、2 秒以内にもう一度押したらギャラリーへ
+let backArmed = 0;
+plugin('App')?.addListener('backButton', () => {
+  if (Ads.showing || adBusy) return;
+  if (!$('cheat').classList.contains('hidden')) return;
+  if (!$('menu').classList.contains('hidden')) { plugin('App').exitApp(); return; }
+  if (!$('win').classList.contains('hidden')) { backToMenu(); return; }
+  if (Date.now() - backArmed < 2000) { backArmed = 0; backToMenu(); return; }
+  backArmed = Date.now();
+  toast(t('backAgain'), 2000);
+});
 
 addEventListener('resize', () => {
   renderer.setSize(innerWidth, innerHeight, false);
@@ -914,5 +985,7 @@ renderer.setAnimationLoop(() => {
   renderer.render(scene, view);
 });
 
+// web-only:start
 // デバッグ・テスト用
 window.__gogh = { start, get level() { return level; }, get moving() { return !!tween; }, view, controls, THREE };
+// web-only:end

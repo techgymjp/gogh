@@ -1,4 +1,4 @@
-# ゴッホの部屋 ― 3D絵画パズル
+# ゴッホの世界 ― 3D絵画パズル
 
 ゴッホの絵を3D空間に「起こし」、絵の具をその空間へ投げ返して作った3Dパズルの実験です。
 絵が元通りに見えるのは、世界でただ一点 ―― 画家が立っていた場所からだけ。
@@ -84,3 +84,43 @@ Three.js r170（MIT）を `vendor/` に同梱しています。
 2. `tools/split_photo.py` の `SPECS` に、背景色の範囲と、ピースに分ける多角形を書く
 3. `python3 tools/split_photo.py <key>` → `assets/photo/<key>/` に背景（前景を消して埋めたもの）とピース（透明つき）ができる
 4. `js/paintings.js` の作品に `photo: 'assets/photo/<key>'` と各ピースの奥行きを書く
+
+## Android アプリ
+
+Capacitor 8 で Android アプリにしています（パッケージ名 `jp.techgym.gogh`、横画面）。ゲームのファイルはすべてアプリに同梱しているので、オフラインでも遊べます（「カンニング」の本物の絵だけはネットから読み込みます）。
+
+- 動作確認用 APK（デバッグ署名・テスト広告）：リリース画面 https://github.com/techgymjp/gogh/releases/tag/android-latest
+- APK を直接ダウンロード：https://github.com/techgymjp/gogh/releases/latest/download/gogh.apk
+
+![APK のリリース画面の QR コード](docs/apk-qr.png)
+
+### アプリだけの動き
+
+| 場面 | 動き |
+| --- | --- |
+| バナー広告 | ギャラリー（トップ）と結果画面の下中央だけ。プレイ中は出さない |
+| 全画面広告 | 絵を始めるとき・ギャラリーへ戻るとき・結果画面の「もう一度」「次の絵へ」のたびに毎回 |
+| リワード広告 | 「▶ カンニング」：広告を最後まで見ると本物の絵を3秒（1枚につき5回まで。使った回数は結果画面とシェア文に出る） |
+| 戻るボタン | ギャラリーではアプリを終了、結果画面ではギャラリーへ、プレイ中は2秒以内にもう一度押すとギャラリーへ |
+| シェア | Android の共有メニュー（X・Facebook・LINE への直接リンクは Web 版だけ） |
+| タイトル画面 | ビルド番号・プライバシーポリシー・広告の設定（EU など同意が必要な地域だけ） |
+
+### ビルド
+
+```bash
+npm ci
+npm run android:sync   # www/ を作って android/ にコピー（テスト広告）
+npm run android:open   # Android Studio で開く
+```
+
+- `npm run build:app` は Web 版だけの部分（SNS への投稿リンク、`?unlock`、`window.__gogh`）を取り除いて `www/` を作る（目印は `<!-- web-only -->`、`// web-only:start` など）
+- `main` に push すると GitHub Actions（`.github/workflows/android.yml`）が APK を作り、上のリリース画面に載せる
+- GitHub Secrets（`ANDROID_KEYSTORE_BASE64` / `ANDROID_KEYSTORE_PASSWORD` / `ANDROID_KEY_ALIAS` / `ANDROID_KEY_PASSWORD`）があれば、本番広告で Google Play 用の署名付き AAB も作る（Actions の Artifact `gogh-release-aab`）
+- AdMob のアプリ ID は `android/app/src/main/res/values/strings.xml` の `admob_app_id`、広告ユニット ID は `js/ads.js` の `UNITS.android.production`（空の種類は本番ビルドで出さない）
+- アイコンと起動画面は `resources/` の元画像から `npx @capacitor/assets generate --android --assetPath resources` で作る
+
+## ライセンス
+
+著作権はテックジム株式会社に帰属します（All rights reserved）。許可なく複製・改変・再配布すること、Web サイトやアプリ（Google Play、App Store など）として公開・販売すること、名前・ロゴ・アイコン・画像を使うことを禁止します。テックジムの受講生が学習目的で複製・改変することは許可しますが、アプリストアでの公開・広告の掲載・販売などの商用利用は禁止し、著作権表示を残してください。詳しくは [LICENSE](LICENSE) を見てください。
+
+同梱の Three.js は MIT ライセンスのままです。ゴッホの原画はパブリックドメインです。

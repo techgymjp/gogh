@@ -1,0 +1,22 @@
+{
+  "name": "gogh",
+  "version": "1.0.0",
+  "private": true,
+  "description": "ゴッホの世界 ゴッホの絵を3Dの世界に起こし、散らばった物を元に戻す3D絵画パズル(Web / Android)",
+  "scripts": {
+    "build": "node scripts/build-web.js",
+    "build:app": "APP_BUILD=1 node scripts/build-web.js",
+    "android:sync": "npm run build:app && npx cap sync android",
+    "android:open": "npx cap open android"
+  },
+  "dependencies": {
+    "@capacitor-community/admob": "^8.2.1",
+    "@capacitor/android": "8.5.2",
+    "@capacitor/app": "8.1.2",
+    "@capacitor/core": "8.5.2",
+    "@capacitor/share": "8.0.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.5.2"
+  }
+}
