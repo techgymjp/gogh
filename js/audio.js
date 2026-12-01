@@ -286,9 +286,31 @@ class Sound {
     let next = this.ctx.currentTime + 0.1, k = 0;
     this.clockTimer = setInterval(() => {
       if (next < this.ctx.currentTime) next = this.ctx.currentTime + 0.05;
-      while (next < this.ctx.currentTime + 1.2) { if (!this.muted) this.tick(next, k++ % 2); next += 1.1; }
+      while (next < this.ctx.currentTime + 1.2) { if (!this.muted) this.ambient(next, k++); next += 1.1; }
     }, 100);
   }
+  /** 解いている間の環境音：昼は野の小鳥のさえずり、夜はふくろうと遠くの鈴の音（ときどき、まばらに） */
+  ambient(t, k) {
+    const c = this.ctx, out = this.sfxBus, night = this.track?.name === 'night';
+    const tone = (t0, f0, f1, d, v, type = 'sine') => {
+      const g = c.createGain(); g.connect(out);
+      g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(v, t0 + Math.min(0.02, d * 0.3)); g.gain.exponentialRampToValueAtTime(0.0001, t0 + d);
+      const o = this.osc(type, f0, t0, d, g); o.frequency.setValueAtTime(f0, t0); o.frequency.exponentialRampToValueAtTime(f1, t0 + d);
+    };
+    if (!night) {
+      if (Math.random() < 0.45) { // 小鳥：短いさえずりを2〜6回
+        const base = 2600 + Math.random() * 1800, n = 2 + ((Math.random() * 5) | 0), t0 = t + Math.random() * 0.8;
+        for (let i = 0; i < n; i++) { const f = base * (1 + (Math.random() - 0.5) * 0.25); tone(t0 + i * (0.09 + Math.random() * 0.05), f, f * (Math.random() < 0.5 ? 1.35 : 0.75), 0.07, 0.035); }
+      }
+      if (k % 9 === 4) { // 遠くのもう一羽（長めのさえずり）
+        const t0 = t + 0.3; for (let i = 0; i < 3; i++) tone(t0 + i * 0.22, 1900 + i * 120, 2900, 0.18, 0.02);
+      }
+    } else {
+      if (k % 11 === 3) { const t0 = t + 0.2; tone(t0, 420, 380, 0.45, 0.06); tone(t0 + 0.6, 400, 360, 0.7, 0.05); } // ふくろう「ホー、ホー」
+      if (Math.random() < 0.18) { const m = [74, 78, 81, 86][(Math.random() * 4) | 0]; this.pluck(this.verbIn, t + Math.random() * 0.8, m + 12, 0.025, 2.5); } // 風に揺れる小さな鈴
+    }
+  }
+
   tick(t, tock) {
     // 古時計（ホールクロック）：脱進機の金属の「カチッ」＋長い木の箱の「コトン」という胴鳴り＋箱の中の残響
     const c = this.ctx, out = this.sfxBus;
