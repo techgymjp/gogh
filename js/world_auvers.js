@@ -50,20 +50,21 @@ function gableRoof(w, len, h, mat) {
   const m = new THREE.Mesh(g, mat); m.castShadow = true; m.receiveShadow = true; return m;
 }
 
-function makeChurch(m) {
+function makeChurch(m, part = 'all') {
   const g = new THREE.Group(); g.position.set(0, 0, CZ);
+  const want = (k) => part === 'all' || part === k;
   // 身廊（奥へのびる）
-  g.add(box(7, 9, 14, m.wall, 0, 4.5, -5));
-  const navRoof = gableRoof(7.6, 14.4, 3.2, m.roof); navRoof.position.set(0, 9, -5); g.add(navRoof);
+  if (want('nave')) { g.add(box(7, 9, 14, m.wall, 0, 4.5, -5));
+  const navRoof = gableRoof(7.6, 14.4, 3.2, m.roof); navRoof.position.set(0, 9, -5); g.add(navRoof); }
   // 翼廊（左右へのびる）
-  g.add(box(18, 8, 4, m.wall2, 0, 4, 0));
-  const trRoof = gableRoof(4.6, 18.4, 2.6, m.roof); trRoof.rotation.y = Math.PI / 2; trRoof.position.set(0, 8, 0); g.add(trRoof);
+  if (want('transept')) { g.add(box(18, 8, 4, m.wall2, 0, 4, 0));
+  const trRoof = gableRoof(4.6, 18.4, 2.6, m.roof); trRoof.rotation.y = Math.PI / 2; trRoof.position.set(0, 8, 0); g.add(trRoof); }
   // 後陣（手前の丸い部分）
-  const apse = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 3.4, 7, 10, 1, false, -Math.PI / 2, Math.PI), m.wall); apse.position.set(0, 3.5, 2); apse.castShadow = true; g.add(apse);
-  const apseRoof = new THREE.Mesh(new THREE.ConeGeometry(3.7, 2.8, 10, 1, false, -Math.PI / 2, Math.PI), m.roof); apseRoof.position.set(0, 8.4, 2); g.add(apseRoof);
+  if (want('apse')) { const apse = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 3.4, 7, 10, 1, false, -Math.PI / 2, Math.PI), m.wall); apse.position.set(0, 3.5, 2); apse.castShadow = true; g.add(apse);
+  const apseRoof = new THREE.Mesh(new THREE.ConeGeometry(3.7, 2.8, 10, 1, false, -Math.PI / 2, Math.PI), m.roof); apseRoof.position.set(0, 8.4, 2); g.add(apseRoof); }
   // 鐘楼と屋根
-  g.add(box(4, 7, 4, m.tower, 0, 12.5, -2));
-  const spire = new THREE.Mesh(new THREE.ConeGeometry(3.0, 3.6, 4), m.roof); spire.rotation.y = Math.PI / 4; spire.position.set(0, 17.8, -2); spire.castShadow = true; g.add(spire);
+  if (want('tower')) g.add(box(4, 7, 4, m.tower, 0, 12.5, -2));
+  if (want('spire')) { const spire = new THREE.Mesh(new THREE.ConeGeometry(3.0, 3.6, 4), m.roof); spire.rotation.y = Math.PI / 4; spire.position.set(0, 17.8, -2); spire.castShadow = true; g.add(spire); }
   return g;
 }
 
@@ -76,7 +77,6 @@ function makeLand(m) {
   strip(16, 2.4, 0, 2, 0);
   strip(18, 2.0, -7.5, -10, -0.95);
   strip(18, 2.0, 7.5, -10, 0.95);
-  g.add(makeChurch(m));
   return g;
 }
 
@@ -96,9 +96,10 @@ function blobs(mat, n, spread, h, rMin, rMax, seed) {
   return g;
 }
 
-function trees(m) {
+function trees(m, only = -1) {
   const g = new THREE.Group(); const R = rng(101);
-  for (const [x, z, h] of [[0, 0, 6], [2.2, -1, 5], [-2, 0.8, 5.5]]) {
+  for (const [i, [x, z, h]] of [[0, 0, 6], [2.2, -1, 5], [-2, 0.8, 5.5]].entries()) {
+    if (only >= 0 && i !== only) { for (let k = 0; k < 6; k++) { R(); R(); R(); R(); } continue; }
     const t = new THREE.Group(); t.position.set(x, 0, z);
     t.add(cyl(0.15, 0.25, h * 0.55, m.trunk, 0, h * 0.27, 0, 8));
     for (let k = 0; k < 6; k++) { const s = new THREE.Mesh(new THREE.SphereGeometry(0.9 + R() * 0.6, 12, 10), m.leaves); s.position.set((R() - 0.5) * 1.6, h * 0.6 + R() * h * 0.35, (R() - 0.5) * 1.4); s.castShadow = true; t.add(s); }
@@ -129,8 +130,14 @@ export async function buildWorldAuvers(renderer) {
   sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30, near: 1, far: 100 });
   root.add(sun, sun.target);
 
+  const C = (name, part, extra = {}) => ({ name, make: () => makeChurch(m, part), type: 'floor', pos: [0, 0, 0], rot: 0, r: 2.5, snapR: 1.6, recenter: true, ...extra });
   const defs = [
-    { name: '左の木立', make: () => trees(m), type: 'floor', pos: [-12, 0, -16], rot: 0, r: 2.0, snapR: 1.8 },
+    C('身廊', 'nave', { r: 3.5 }),
+    C('翼廊', 'transept', { r: 4, needs: ['身廊'] }),
+    C('後陣', 'apse', { needs: ['翼廊'] }),
+    C('鐘楼', 'tower', { r: 2, needs: ['身廊'] }),
+    C('尖塔の屋根', 'spire', { r: 1.6, snapR: 1.2, needs: ['鐘楼'] }),
+    ...[0, 1, 2].map((i) => ({ name: `左の木（${i + 1}）`, make: () => trees(m, i), type: 'floor', pos: [-12, 0, -16], rot: 0, r: 1.2, snapR: 1.3, recenter: true })),
     { name: '右の茂み', make: () => blobs(m.bush, 9, 3.6, 2.2, 0.7, 1.2, 102), type: 'floor', pos: [10.5, 0, -11], rot: 0, r: 1.8, snapR: 1.5 },
     { name: '歩く女性', make: () => woman(m), type: 'floor', pos: [-4.2, 0, -4.5], rot: 0.7, r: 0.5, snapR: 1.0 },
     { name: '手前の花（左）', make: () => flowers(m, 103), type: 'floor', pos: [-3.6, 0, 3.2], rot: 0, r: 1.2, snapR: 1.0 },
@@ -148,7 +155,7 @@ export async function buildWorldAuvers(renderer) {
     kind: 'place', free: true, root, cam, pieces, preview,
     bounds: { x0: -20, x1: 20, z0: -26, z1: 8 },
     walls: [], wallItems: [],
-    scatter: (ps, seed) => scatterFloor(ps, seed, { x0: -8, x1: 8, z0: -8, zMax: 4, gap: 2.0, minHome: 3 }),
+    scatter: (ps, seed) => scatterFloor(ps, seed, { x0: -16, x1: 16, z0: -10, zMax: 5, gap: 2.0, minHome: 3 }),
     aspect: 74 / 94, bg: 0x1c3290, lift: 1.5, pivotDist: 10,
     camBox: { x0: -24, x1: 24, y0: 1.2, y1: 22, z0: -32, z1: 18 },
     freeTarget: new THREE.Vector3(0, 1.5, -4), playOffset: new THREE.Vector3(2, 7, 14), freeMaxDist: 32,

@@ -9,7 +9,7 @@ export const LEVELS = [
     real: { files: ['Vincent_van_Gogh_-_Langlois_Bridge_at_Arles_with_Women_Washing_-_Google_Art_Project.jpg'], search: 'Langlois Bridge at Arles with Women Washing Van Gogh' } },
   { key: 'yellowhouse', type: 'world', pieces: 15, title: '黄色い家', year: 1888, size: [72, 91.5], museum: 'ファン・ゴッホ美術館（アムステルダム）', music: 'day',
     real: { files: ["Vincent_van_Gogh_-_The_yellow_house_('The_street')_-_Google_Art_Project.jpg"], search: 'Van Gogh The Yellow House The Street 1888' } },
-  { key: 'auvers', type: 'world', pieces: 5, title: 'オーヴェルの教会', year: 1890, size: [94, 74], museum: 'オルセー美術館（パリ）', music: 'day',
+  { key: 'auvers', type: 'world', pieces: 12, title: 'オーヴェルの教会', year: 1890, size: [94, 74], museum: 'オルセー美術館（パリ）', music: 'day',
     real: { files: ['Vincent_van_Gogh_-_The_Church_in_Auvers-sur-Oise,_View_from_the_Chevet_-_Google_Art_Project.jpg'], search: 'Van Gogh Church at Auvers 1890' } },
   { key: 'cypresses', type: 'world', pieces: 6, title: '糸杉のある麦畑', year: 1889, size: [73, 93.4], museum: 'メトロポリタン美術館（ニューヨーク）', music: 'day',
     real: { files: ['Wheat-Field-with-Cypresses-(1889)-Vincent-van-Gogh-Met.jpg'], search: 'Van Gogh Wheat Field with Cypresses 1889 Metropolitan' } },

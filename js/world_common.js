@@ -92,13 +92,15 @@ export function makePieces(root, defs, setWallPose) {
     const group = d.make();
     // recenter：部品の座標がまとめて作った物の座標のままでも、その部品自身の足もとを原点にする（散らばり・持ち方が自然になる）
     if (d.recenter) {
+      // 作った物そのものに位置が付いていたら、子へ移しておく
+      if (group.position.lengthSq() > 0) { for (const c of group.children) c.position.add(group.position); group.position.set(0, 0, 0); }
       group.updateMatrixWorld(true);
       const bb = new THREE.Box3().setFromObject(group);
       const off = new THREE.Vector3((bb.min.x + bb.max.x) / 2, bb.min.y, (bb.min.z + bb.max.z) / 2);
       for (const c of group.children) c.position.sub(off);
       off.applyAxisAngle(new THREE.Vector3(0, 1, 0), d.rot ?? 0);
       d = { ...d, pos: [d.pos[0] + off.x, d.pos[1] + off.y, d.pos[2] + off.z] };
-      if (d.scatterY != null && d.recenterScatter) d.scatterY += 0;
+      if (d.scatterY == null) d.scatterY = 0; // ばらけたときは地面に置く
     }
     const p = { ...d, group, locked: false };
     if (d.type === 'wall') setWallPose(p, d.wall, d.pos); else { group.position.set(...d.pos); group.rotation.y = d.rot ?? 0; }
