@@ -169,12 +169,7 @@ export async function buildDiorama(renderer, spec, onProgress) {
       anchor = onPlaneZ(crop.x + crop.w / 2, by, depth); anchor.y = Math.max(0, anchor.y);
     }
     const c4 = [[crop.x, crop.y], [crop.x + crop.w, crop.y], [crop.x + crop.w, crop.y + crop.h], [crop.x, crop.y + crop.h]].map(([x, y]) => onPlaneZ(x, y, depth));
-    const wpos = [c4[0], c4[3], c4[1], c4[1], c4[3], c4[2]].flatMap((v) => [v.x, v.y, v.z]);
-    const { pcl, seen } = projAttrs(wpos, vp);
-    const lpos = wpos.map((v, k) => v - anchor.getComponent(k % 3));
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(lpos, 3));
-    geo.setAttribute('pclip', new THREE.BufferAttribute(pcl, 3)); geo.setAttribute('seen', new THREE.BufferAttribute(seen, 1));
+    const geo = reliefGeometry(L.guide, crop, depth, anchor, def, { W, H, onPlaneZ, vp, wpp: (2 * depth * t) / H });
     const hl = { value: 0 }, glow = { value: 0 };
     const mesh = new THREE.Mesh(geo, makeProjMaterial(L.tex, crop, W, H, base(0x888888), { alpha: true, side: THREE.DoubleSide, highlight: hl, glow }));
     const group = new THREE.Group();
@@ -232,24 +227,7 @@ export async function buildDiorama(renderer, spec, onProgress) {
   } else {
     quad(N[2], N[3], Fc[3], Fc[2], bgL, spec.bgColor, [[W, H - ih], [0, H - ih], [0, H], [W, H]]);
   }
-  // 金の額縁（のぞき口）
-  {
-    const ctr = N.reduce((a, v) => a.add(v), new THREE.Vector3()).multiplyScalar(0.25);
-    const ft = N[0].distanceTo(N[1]) * 0.05;
-    const gold = new THREE.MeshBasicMaterial({ color: 0xc99a3a }), lip = new THREE.MeshBasicMaterial({ color: 0x8a6420 });
-    for (let k = 0; k < 4; k++) {
-      const a = N[k], b = N[(k + 1) % 4];
-      const len = a.distanceTo(b), mid = a.clone().add(b).multiplyScalar(0.5);
-      const out = mid.clone().sub(ctr); out.z = 0; out.normalize();
-      const bar = new THREE.Mesh(new THREE.BoxGeometry(len + ft * 2, ft, ft * 0.5), gold);
-      bar.position.copy(mid).addScaledVector(out, ft / 2 + 0.002);
-      bar.rotation.z = Math.atan2(b.y - a.y, b.x - a.x);
-      root.add(bar);
-      const l2 = new THREE.Mesh(new THREE.BoxGeometry(len, ft * 0.25, ft * 0.6), lip);
-      l2.position.copy(mid).addScaledVector(out, ft * 0.12); l2.rotation.z = bar.rotation.z;
-      root.add(l2);
-    }
-  }
+  // 額縁は画面上の額（CSS）で示す。3D空間には置かない
 
   // 完成図
   const preview = document.createElement('canvas'); preview.width = W; preview.height = H;
@@ -263,12 +241,77 @@ export async function buildDiorama(renderer, spec, onProgress) {
   const target = new THREE.Vector3(0, gL ? Math.min(cy, eyeH * 0.6) : cy, -mid);
   const freePose = { pos: new THREE.Vector3(hwAt(mid) * 1.1, cy + mid * 0.55, -dn + mid * 0.55), target };
   return {
-    kind: 'place', root, cam, pieces, preview, bounds, freePose, aspect: W / H, W, H,
+    kind: 'place', root, cam, pieces, preview, bounds, freePose, aspect: W / H, W, H, pivotDist: Math.max(dn * 1.5, mid * 0.9),
     orbit: { min: 1, max: far * 2.2, maxPolar: Math.PI * 0.47 },
     bg: spec.sceneBg ?? 0x14110f,
     scatter: (ps, seed) => scatterDiorama(ps, bounds, seed),
     lift: Math.max(0.6, mid * 0.12),
   };
+}
+
+/**
+ * 切り絵の輪郭から立体を起こす。輪郭からの距離に応じて、画家の目からの視線に沿って前後へふくらませる。
+ * 視線に沿って動かすので、画家の目から見た輪郭と絵は変わらない。
+ *   relief: 'round'（細いものは丸い棒、太いものは丸みのある塊） / 'box'（角のはっきりした塊：建物・橋・机・舟）
+ */
+function reliefGeometry(guide, crop, depth, anchor, def, { W, onPlaneZ, vp, wpp }) {
+  const id = guide.id;
+  const s = Math.max(3, Math.min(10, Math.round(Math.sqrt((crop.w * crop.h) / 2600))));
+  const nx = Math.ceil(crop.w / s) + 1, ny = Math.ceil(crop.h / s) + 1;
+  const px = (i) => Math.min(crop.x + crop.w - 1, crop.x + i * s), py = (j) => Math.min(crop.y + crop.h - 1, crop.y + j * s);
+  const hit = (x, y) => x >= 0 && y >= 0 && x < W && id[y * W + x] > 0;
+  const inside = new Uint8Array(nx * ny);
+  const h2 = s >> 1;
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const x = px(i), y = py(j);
+    inside[j * nx + i] = hit(x, y) || hit(x - h2, y) || hit(x + h2, y) || hit(x, y - h2) || hit(x, y + h2) ? 1 : 0;
+  }
+  // 輪郭までの距離（格子のマス単位、チャンファー距離）
+  const D = new Float32Array(nx * ny);
+  for (let k = 0; k < D.length; k++) D[k] = inside[k] ? 1e6 : 0;
+  const pass = (fw) => {
+    const js = fw ? [...Array(ny).keys()] : [...Array(ny).keys()].reverse();
+    const is = fw ? [...Array(nx).keys()] : [...Array(nx).keys()].reverse();
+    const d = fw ? -1 : 1;
+    for (const j of js) for (const i of is) {
+      const k = j * nx + i;
+      if (!D[k]) continue;
+      let v = D[k];
+      const i2 = i + d, j2 = j + d;
+      if (i2 >= 0 && i2 < nx) v = Math.min(v, D[j * nx + i2] + 1);
+      if (j2 >= 0 && j2 < ny) v = Math.min(v, D[j2 * nx + i] + 1);
+      if (i2 >= 0 && i2 < nx && j2 >= 0 && j2 < ny) v = Math.min(v, D[j2 * nx + i2] + 1.414);
+      D[k] = v;
+    }
+  };
+  pass(true); pass(false);
+  const box = def.relief === 'box';
+  const T = def.thick ?? (box ? 0.32 : 0.22) * Math.min(crop.w, crop.h) * wpp;
+  const hAt = (k) => {
+    if (!inside[k]) return 0;
+    const dw = D[k] * s * wpp;
+    if (box) return T * Math.min(1, dw / (T * 0.18 + 1e-6));
+    const u = Math.min(1, dw / (T + 1e-6));
+    return T * Math.sqrt(1 - (1 - u) * (1 - u));
+  };
+  const front = [], back = [];
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const k = j * nx + i, h = hAt(k);
+    front.push(onPlaneZ(px(i), py(j), Math.max(0.05, depth - h)));
+    back.push(onPlaneZ(px(i), py(j), depth + h));
+  }
+  const wpos = [];
+  for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
+    const a = j * nx + i, b = a + 1, c = a + nx, d = c + 1;
+    if (!(inside[a] || inside[b] || inside[c] || inside[d])) continue;
+    for (const V of [front, back]) for (const k of [a, c, b, b, c, d]) wpos.push(V[k].x, V[k].y, V[k].z);
+  }
+  const { pcl, seen } = projAttrs(wpos, vp);
+  const lpos = wpos.map((v, k) => v - anchor.getComponent(k % 3));
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(lpos, 3));
+  geo.setAttribute('pclip', new THREE.BufferAttribute(pcl, 3)); geo.setAttribute('seen', new THREE.BufferAttribute(seen, 1));
+  return geo;
 }
 
 /** 重なっている2つのピースは、画家の目から遠い方を先に置く（重ならなければ順不同） */
@@ -293,8 +336,9 @@ export function scatterDiorama(pieces, b, seed) {
     let v = null;
     for (let t = 0; t < 300 && !v; t++) {
       // 箱の中に散らす。宙に浮くものは、箱からはみ出さないよう元の奥行きより手前には来ない
-      const dMin = p.type === 'air' ? p.depth * 0.95 : b.dn * 1.15;
-      const d = dMin + R() * (b.far * 0.9 - dMin);
+      const dMin = p.type === 'air' ? p.depth * 0.95 : Math.max(b.dn * 1.4, p.depth * 0.6);
+      const dMax = Math.min(b.far * 0.92, Math.max(dMin * 1.3, p.depth * 1.9));
+      const d = dMin + R() * (dMax - dMin);
       const hw = Math.max(0.2, b.hwAt(d) * 0.85 - p.width * 0.6);
       const c = new THREE.Vector3((R() * 2 - 1) * hw, p.home.pos.y, -d);
       if (c.distanceTo(p.home.pos) < p.snapR * 3 + 0.6) continue;

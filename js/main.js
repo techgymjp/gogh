@@ -37,7 +37,8 @@ renderMute();
 /* ---------- カンニング：本物の絵を3秒だけ ---------- */
 const commons = (f) => `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(f)}?width=1280`;
 async function realUrls(meta) {
-  const out = [];
+  // 1) リポジトリに置いた正解画像（assets/real/<key>.jpg|png）が最優先
+  const out = [`assets/real/${meta.key}.jpg`, `assets/real/${meta.key}.png`];
   const r = meta.real;
   if (r.aic) {
     try {
@@ -162,7 +163,7 @@ async function loadPlace(meta) {
     data = { ...d, kind: 'place', bounds: { x0: R.x0, x1: R.x1, z0: R.z0, z1: 0.2 },
       walls: d.shell.children.filter((m) => m.userData.wall), wallItems: d.shell.children.filter((o) => o.userData.onWall),
       freePose: { pos: new THREE.Vector3(0.6, 4.4, 4.3), target: new THREE.Vector3(0, 0.7, -1.7) },
-      scatter, aspect: PW / PH, orbit: { min: 0.8, max: 12, maxPolar: Math.PI * 0.49 }, bg: 0x15110e, lift: 0.9 };
+      pivotDist: 2.6, scatter, aspect: PW / PH, orbit: { min: 0.8, max: 12, maxPolar: Math.PI * 0.49 }, bg: 0x15110e, lift: 0.9 };
   } else {
     data = await buildDiorama(renderer, PAINTINGS[meta.key], (f, name) => setLoad(f, `${name} に絵の具を置いています`));
   }
@@ -189,12 +190,18 @@ function placeLevel(data, meta) {
   });
   frameAspect = data.aspect;
 
-  const freePose = { pos: data.freePose.pos.clone(), target: data.freePose.target.clone() };
+  // 額縁の中で遊ぶ：カメラは画家の目のまわりで、のぞき込むように少し首を振れるだけ
+  // 回転の中心は画家の視線の上に置く（画家の目に戻ったとき、絵と額縁がぴったり重なる）
   const lookQuat = (pos, target) => new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(pos, target, new THREE.Vector3(0, 1, 0)));
-  controls.target.copy(freePose.target);
-  controls.enablePan = true; controls.minDistance = data.orbit.min; controls.maxDistance = data.orbit.max;
-  controls.minPolarAngle = 0; controls.maxPolarAngle = data.orbit.maxPolar;
+  const pivot = cam.position.clone().addScaledVector(cam.getWorldDirection(new THREE.Vector3()), data.pivotDist);
+  const sph0 = new THREE.Spherical().setFromVector3(cam.position.clone().sub(pivot));
+  const playPos = new THREE.Vector3().setFromSpherical(new THREE.Spherical(sph0.radius * 0.96, sph0.phi - 0.05, sph0.theta + 0.26)).add(pivot);
+  controls.target.copy(pivot);
+  controls.enablePan = false; controls.minDistance = sph0.radius * 0.45; controls.maxDistance = sph0.radius * 1.02;
+  controls.minAzimuthAngle = sph0.theta - 0.55; controls.maxAzimuthAngle = sph0.theta + 0.55;
+  controls.minPolarAngle = Math.max(0.05, sph0.phi - 0.35); controls.maxPolarAngle = Math.min(Math.PI - 0.05, sph0.phi + 0.3);
   controls.enabled = false;
+  const fovIn = () => frameFov(cam.fov);
   view.position.copy(cam.position); view.quaternion.copy(cam.quaternion);
   view.fov = frameFov(cam.fov); view.updateProjectionMatrix();
   showFrame(true);
@@ -204,9 +211,8 @@ function placeLevel(data, meta) {
   function startScatter() {
     if (!intro || intro.phase !== 'show') return;
     intro = { phase: 'scatter', t: 0 };
-    showFrame(false);
     sfx.scatter();
-    flyTo(freePose.pos, lookQuat(freePose.pos, freePose.target), 55, 1.9, () => { controls.target.copy(freePose.target); controls.enabled = true; controls.update(); });
+    flyTo(playPos, lookQuat(playPos, pivot), fovIn(), 1.9, () => { controls.target.copy(pivot); controls.enabled = true; controls.update(); });
   }
   function stepIntro(dt) {
     intro.t += dt;
@@ -238,12 +244,11 @@ function placeLevel(data, meta) {
 
   const walls = data.walls ?? [];
   const floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
-  const planeOf = (p) => (p.type === 'air' ? new THREE.Plane(new THREE.Vector3(0, 1, 0), -p.home.pos.y) : floorPlane);
   let startTime = performance.now();
   let moves = 0, hints = 0, sel = null, drag = null, hover = null, eyeMode = false, won = false;
   let ghost = null;
 
-  $('hud-help').textContent = '摘むと正しい向きに。正しい場所へ近づけるとピタッとはまります。重なり合う物は奥から順に（薄い名札はまだ置けない物）。空いた所をドラッグで視点を回転。迷ったら「画家の目」（Space）。';
+  $('hud-help').textContent = '摘むと正しい向きに。正しい場所へ近づけるとピタッとはまります。重なり合う物は奥から順に（薄い名札はまだ置けない物）。空いた所をドラッグすると額縁の中をのぞき込めます。迷ったら「画家の目」（Space）。';
   $('btn-eye').textContent = '画家の目';
   $('meter').classList.add('hidden');
 
@@ -319,25 +324,11 @@ function placeLevel(data, meta) {
   function eyePose() {
     return { pos: cam.position.clone(), quat: cam.quaternion.clone(), fov: frameFov(cam.fov) };
   }
-  function enterEye() {
-    if (eyeMode) return;
-    eyeMode = true;
-    freePose.pos.copy(view.position); freePose.target.copy(controls.target);
+  function toEye() {
     const e = eyePose();
-    flyTo(e.pos, e.quat, e.fov, 1.6, () => {});
     sfx.eye();
-    setTimeout(() => showFrame(true), 900);
-    $('btn-eye').textContent = '自由視点へ';
-    toast('画家の目：ここからだけ、絵が正しく見える。このままでも家具を動かせます', 3200);
-  }
-  function exitEye() {
-    if (!eyeMode || won) return;
-    eyeMode = false;
-    showFrame(false);
-    const m = new THREE.Matrix4().lookAt(freePose.pos, freePose.target, new THREE.Vector3(0, 1, 0));
-    sfx.back();
-    flyTo(freePose.pos, new THREE.Quaternion().setFromRotationMatrix(m), 55, 1.2, () => { controls.enabled = true; controls.target.copy(freePose.target); controls.update(); });
-    $('btn-eye').textContent = '画家の目';
+    flyTo(e.pos, e.quat, e.fov, 1.0, () => { if (!won) { controls.target.copy(pivot); controls.enabled = true; controls.update(); } });
+    toast('画家の目：ここからだけ、絵が正しく見える', 2200);
   }
 
   function hint() {
@@ -373,7 +364,6 @@ function placeLevel(data, meta) {
     sound.clock(false);
     sfx.bong();
     setTimeout(() => sfx.win(), 900);
-    if (!eyeMode) { eyeMode = true; freePose.pos.copy(view.position); freePose.target.copy(controls.target); }
     const e = eyePose();
     flyTo(e.pos, e.quat, e.fov, 2.2, () => {
       showFrame(true);
@@ -384,14 +374,14 @@ function placeLevel(data, meta) {
 
   return {
     data,
-    eye: () => { if (intro) return startScatter(); eyeMode ? exitEye() : enterEye(); },
+    eye: () => { if (intro) return startScatter(); if (!won) toEye(); },
     hint: () => { if (!intro) hint(); },
     look() {
       $('win').classList.add('hidden');
-      won = false; eyeMode = true; exitEye();
-      toast('自由に歩き回れます。「画家の目」でいつでも絵に戻れます');
+      controls.target.copy(pivot); controls.enabled = true; controls.update();
+      toast('ドラッグで額縁の中をのぞき込めます');
     },
-    resize() { if (eyeMode && !tween) { view.fov = frameFov(cam.fov); view.updateProjectionMatrix(); } },
+    resize() { if (!tween) { view.fov = fovIn(); view.updateProjectionMatrix(); } },
     down(e) {
       if (intro) { e.stopImmediatePropagation(); startScatter(); return; }
       if (won || tween) return;
@@ -404,8 +394,9 @@ function placeLevel(data, meta) {
       if (p.type !== 'wall') p.targetRot = p.home.rot;
       if (p.type === 'floor') p.group.position.y = 0.06;
       canvas.setPointerCapture(e.pointerId);
-      const fp = ray.ray.intersectPlane(planeOf(p), new THREE.Vector3());
-      drag = { p, id: e.pointerId, off: fp ? p.group.position.clone().sub(fp) : new THREE.Vector3(), wall: p.wall, woff: p.group.position.clone().sub(hit.point), moved: false };
+      // 掴んだ点の高さの水平面の上を動かす：掴んだ点がいつもカーソルの下についてくる
+      const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -hit.point.y);
+      drag = { p, id: e.pointerId, plane, off: p.group.position.clone().sub(hit.point), wall: p.wall, woff: p.group.position.clone().sub(hit.point), moved: false };
       controls.enabled = false;
     },
     move(e) {
@@ -420,12 +411,13 @@ function placeLevel(data, meta) {
       pointerRay(e);
       drag.moved = true;
       if (p.type !== 'wall') {
-        const fp = ray.ray.intersectPlane(planeOf(p), new THREE.Vector3());
-        if (!fp) return;
+        const fp = ray.ray.intersectPlane(drag.plane, new THREE.Vector3());
+        if (!fp || fp.distanceTo(view.position) > 200) return;
         fp.add(drag.off);
         const m = p.r * 0.6, B = data.bounds;
-        g.position.x = THREE.MathUtils.clamp(fp.x, B.x0 + m, B.x1 - m);
         g.position.z = THREE.MathUtils.clamp(fp.z, B.z0 + m, B.z1);
+        const hw = B.hwAt ? B.hwAt(-g.position.z) * 0.95 : Infinity;
+        g.position.x = THREE.MathUtils.clamp(fp.x, Math.max(B.x0 + m, -hw), Math.min(B.x1 - m, hw));
       } else {
         const h = ray.intersectObjects(walls, false)[0];
         if (!h) return;
@@ -440,14 +432,14 @@ function placeLevel(data, meta) {
       }
       canvas.style.cursor = 'grabbing';
       // 正しい場所に近づいたら、その場でピタッとはまる
-      if (check(p)) { moves++; drag = null; canvas.style.cursor = ''; if (!eyeMode) controls.enabled = true; }
+      if (check(p)) { moves++; drag = null; canvas.style.cursor = ''; if (!intro && !won) controls.enabled = true; }
     },
     up(e) {
       if (!drag || e.pointerId !== drag.id) return;
       const p = drag.p, moved = drag.moved;
       drag = null;
       canvas.style.cursor = '';
-      if (!eyeMode) controls.enabled = true;
+      if (!intro && !won) controls.enabled = true;
       if (p.type === 'floor' && !p.locked) p.group.position.y = 0;
       if (moved) { moves++; if (!check(p)) sfx[p.type === 'wall' ? 'hang' : 'drop'](); }
     },
@@ -456,6 +448,7 @@ function placeLevel(data, meta) {
     },
     update(dt, t) {
       if (intro) stepIntro(dt);
+      if (view.position.y < 0.15 && !tween) view.position.y = 0.15;
       for (const o of wallItems) o.visible = wallVisible(o.userData.onWall);
       for (const p of pieces) if (p.type === 'wall') p.group.visible = wallVisible(p.wall);
       for (const p of pieces) {
@@ -509,6 +502,7 @@ function starryLevel(painted, meta) {
   const start = new THREE.Vector3().setFromSphericalCoords(S.D * 1.6, THREE.MathUtils.degToRad(55), S.az + Math.PI * (0.75 + Math.random() * 0.5));
   controls.target.set(0, 0, 0);
   controls.enablePan = false; controls.minDistance = 6; controls.maxDistance = 75;
+  controls.minAzimuthAngle = -Infinity; controls.maxAzimuthAngle = Infinity;
   controls.minPolarAngle = 0.05; controls.maxPolarAngle = Math.PI - 0.05;
   controls.enabled = false;
   // 最初は画家の目から完成した絵を見せ、そこから離れて夜空を破片に崩す
@@ -521,9 +515,8 @@ function starryLevel(painted, meta) {
   function leaveEye() {
     if (!intro || intro.leaving) return;
     intro.leaving = true;
-    showFrame(false);
     sfx.scatter();
-    flyTo(start, lookAtO(start), 55, 2.4, () => {
+    flyTo(start, lookAtO(start), frameFov(S.cam.fov), 2.4, () => {
       controls.enabled = true; controls.update();
       intro = null; t0 = performance.now();
       sound.clock(true);
@@ -572,7 +565,7 @@ function starryLevel(painted, meta) {
       toast(['糸杉は一番手前、空は一番奥。手前と奥がずれる方向は「回り込みが足りない」合図', '月は右上、糸杉は左下。その配置に見える方角へ', '方向が合ったら、ホイールで前後に。手前の層ほど大きく動きます'][(hints++) % 3], 4200);
     },
     look() { $('win').classList.add('hidden'); },
-    resize() { if (won && !tween) { view.fov = frameFov(S.cam.fov); view.updateProjectionMatrix(); } },
+    resize() { if (!tween) { view.fov = frameFov(S.cam.fov); view.updateProjectionMatrix(); } },
     update(dt, t) {
       if (orb) {
         orb.userData.t += dt;
