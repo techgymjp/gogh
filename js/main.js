@@ -10,7 +10,8 @@ import { buildWorldBedroom } from './world_bedroom.js';
 import { buildWorldNightCafe } from './world_nightcafe.js';
 import { buildWorldSunflowers } from './world_sunflowers.js';
 import { buildWorldLanglois } from './world_langlois.js';
-const WORLDS = { sunflowers: buildWorldSunflowers, langlois: buildWorldLanglois, bedroom: buildWorldBedroom, nightcafe: buildWorldNightCafe };
+import { buildWorldYellowHouse } from './world_yellowhouse.js';
+const WORLDS = { sunflowers: buildWorldSunflowers, langlois: buildWorldLanglois, yellowhouse: buildWorldYellowHouse, bedroom: buildWorldBedroom, nightcafe: buildWorldNightCafe };
 
 THREE.ColorManagement.enabled = false;
 
@@ -228,7 +229,8 @@ function placeLevel(data, meta) {
     controls.minDistance = 0.3; controls.maxDistance = data.freeMaxDist ?? 4.2;
     controls.minAzimuthAngle = -Infinity; controls.maxAzimuthAngle = Infinity;
     controls.minPolarAngle = 0.25; controls.maxPolarAngle = Math.PI * 0.62;
-    fovIn = () => 62;
+    // 縦長の画面（スマホ）では視野を広げ、横方向にも十分見えるように
+    fovIn = () => { const a = innerWidth / innerHeight; return a >= 1.2 ? 62 : Math.min(100, THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(31)) * 1.2 / a))); };
   }
   view.position.copy(cam.position); view.quaternion.copy(cam.quaternion);
   view.fov = free ? cam.fov : frameFov(cam.fov); view.updateProjectionMatrix();
@@ -236,9 +238,29 @@ function placeLevel(data, meta) {
   let intro = { phase: 'show', t: 0 };
   toast(`これが本来の《${meta.title}》。よく覚えておいて…`, 2600);
 
+  /** 散らばったピースが全部画面に入るよう、プレイ開始のカメラを決める（部屋の外へは出ない） */
+  function fitPlay() {
+    const box = new THREE.Box3();
+    for (const o of outro) {
+      const sz = new THREE.Box3().setFromObject(o.p.group).getSize(new THREE.Vector3());
+      const r = Math.max(sz.x, sz.z) / 2;
+      box.expandByPoint(o.pos.clone().add(new THREE.Vector3(-r, 0, -r)));
+      box.expandByPoint(o.pos.clone().add(new THREE.Vector3(r, sz.y, r)));
+    }
+    const sph = box.getBoundingSphere(new THREE.Sphere());
+    const dir = (data.playOffset ?? new THREE.Vector3(0.9, 0.85, 1.9)).clone().normalize();
+    const vf = THREE.MathUtils.degToRad(fovIn()) / 2, hf = Math.atan(Math.tan(vf) * (innerWidth / innerHeight));
+    const d = Math.max(sph.radius / Math.sin(Math.min(vf, hf)) * 1.05, (data.playOffset?.length() ?? 2) * 0.6);
+    pivot.copy(sph.center);
+    playPos.copy(sph.center).addScaledVector(dir, d);
+    const B = data.camBox;
+    if (B) { playPos.x = THREE.MathUtils.clamp(playPos.x, B.x0, B.x1); playPos.y = THREE.MathUtils.clamp(playPos.y, B.y0, B.y1); playPos.z = THREE.MathUtils.clamp(playPos.z, B.z0, B.z1); }
+    controls.maxDistance = Math.max(controls.maxDistance, playPos.distanceTo(pivot) * 1.2);
+  }
   function startScatter() {
     if (!intro || intro.phase !== 'show') return;
     intro = { phase: 'scatter', t: 0 };
+    if (free) fitPlay();
     sfx.scatter();
     flyTo(playPos, lookQuat(playPos, pivot), fovIn(), 1.9, () => { controls.target.copy(pivot); controls.enabled = true; controls.update(); });
   }
@@ -422,7 +444,7 @@ function placeLevel(data, meta) {
       select(p); sfx.pick();
       // 摘んだ瞬間に正しい向きへ。床の家具は少し持ち上げる
       if (p.type !== 'wall') p.targetRot = p.home.rot;
-      if (p.type === 'floor') p.group.position.y = 0.06;
+      if (p.type === 'floor') { p.baseY = p.group.position.y; p.group.position.y += 0.06; } // 今の高さから少し持ち上げる
       canvas.setPointerCapture(e.pointerId);
       // 掴んだ点の高さの水平面の上を動かす：掴んだ点がいつもカーソルの下についてくる
       const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -hit.point.y);
@@ -470,7 +492,7 @@ function placeLevel(data, meta) {
       drag = null;
       canvas.style.cursor = '';
       if (!intro && !won) controls.enabled = true;
-      if (p.type === 'floor' && !p.locked) p.group.position.y = 0;
+      if (p.type === 'floor' && !p.locked && p.baseY != null) p.group.position.y = p.baseY;
       if (moved) { moves++; if (!check(p)) sfx[p.type === 'wall' ? 'hang' : 'drop'](); }
     },
     key(e) {

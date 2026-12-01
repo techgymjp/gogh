@@ -124,9 +124,9 @@ export async function buildWorldSunflowers(renderer) {
     kind: 'place', free: true, root, cam, pieces, preview,
     bounds: { x0: -1.25, x1: 1.25, z0: -0.5, z1: 0.32 },
     walls: [], wallItems: [],
-    scatter: (ps, seed) => scatterFloor(ps, seed, { x0: -1.2, x1: 1.2, z0: -0.45, zMax: 0.3, gap: 0.32, minHome: 0.45 }),
+    scatter: (ps, seed) => scatterFloor(ps, seed, { x0: -0.85, x1: 0.85, z0: -0.45, zMax: 0.3, gap: 0.3, minHome: 0.4 }),
     aspect: 73 / 92.1, bg: 0x2a200e, lift: 0.25, pivotDist: 1.5,
-    camBox: { x0: -1.3, x1: 1.3, y0: 0.9, y1: 2.4, z0: 0.45, z1: 2.5 },
+    camBox: { x0: -1.3, x1: 1.3, y0: 0.9, y1: 3.2, z0: 0.45, z1: 4.6 }, freeMaxDist: 5.5,
     freeTarget: new THREE.Vector3(0, TABLE_Y + 0.2, -0.05), playOffset: new THREE.Vector3(0.15, 0.75, 1.75),
   };
 }
