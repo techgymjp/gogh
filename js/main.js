@@ -13,7 +13,11 @@ import { buildWorldSunflowers } from './world_sunflowers.js';
 import { buildWorldLanglois } from './world_langlois.js';
 import { buildWorldYellowHouse } from './world_yellowhouse.js';
 import { buildWorldAuvers } from './world_auvers.js';
-const WORLDS = { auvers: buildWorldAuvers, sunflowers: buildWorldSunflowers, langlois: buildWorldLanglois, yellowhouse: buildWorldYellowHouse, bedroom: buildWorldBedroom, nightcafe: buildWorldNightCafe };
+import { buildWorldCypresses } from './world_cypresses.js';
+import { buildWorldRhone } from './world_rhone.js';
+import { buildWorldCafeTerrace } from './world_cafeterrace.js';
+import { buildWorldStarry } from './world_starry.js';
+const WORLDS = { starry: buildWorldStarry, cafeterrace: buildWorldCafeTerrace, rhone: buildWorldRhone, cypresses: buildWorldCypresses, auvers: buildWorldAuvers, sunflowers: buildWorldSunflowers, langlois: buildWorldLanglois, yellowhouse: buildWorldYellowHouse, bedroom: buildWorldBedroom, nightcafe: buildWorldNightCafe };
 
 THREE.ColorManagement.enabled = false;
 
@@ -128,14 +132,14 @@ const showFrame = (on) => $('frame').classList.toggle('hidden', !on);
 
 /* ---------- 写実的な見え方：部屋の照り返し・フィルムのような階調・柔らかい影 ---------- */
 let envTex = null;
-function setRealistic(on) {
+function setRealistic(on, night = false) {
   if (on && !envTex) { const pm = new THREE.PMREMGenerator(renderer); envTex = pm.fromScene(new RoomEnvironment(), 0.04).texture; pm.dispose(); }
   renderer.toneMapping = on ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping;
   renderer.toneMappingExposure = on ? 1.05 : 1;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = on ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
   scene.environment = on ? envTex : null;
-  scene.environmentIntensity = 0.45;
+  scene.environmentIntensity = night ? 0.12 : 0.45;
 }
 
 /* ---------- カメラ移動のアニメーション ---------- */
@@ -244,7 +248,7 @@ function placeLevel(data, meta) {
   // 現実に再現した世界（free）：額縁なし。部屋の中を自由に見回す。「画家の目」で絵と同じ構図に
   const free = !!data.free;
   renderer.outputColorSpace = free ? THREE.SRGBColorSpace : THREE.LinearSRGBColorSpace;
-  setRealistic(!!data.realistic);
+  setRealistic(!!data.realistic, !!data.night);
   if (free) {
     pivot.copy(data.freeTarget);
     playPos.copy(pivot).add(data.playOffset ?? new THREE.Vector3(0.9, 0.85, 1.9));

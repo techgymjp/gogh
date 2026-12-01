@@ -283,3 +283,117 @@ export function woodMaterial(light, dark, seed, rx = 1, ry = 1, planks = 4, opt 
   for (let k = 0; k < 160; k++) { x.strokeStyle = 'rgba(60,35,10,0.12)'; x.lineWidth = 0.7; const px = R() * N, py = R() * N; x.beginPath(); x.moveTo(px, py); x.lineTo(px + 10 + R() * 40, py + (R() - 0.5) * 3); x.stroke(); }
   return new THREE.MeshPhysicalMaterial({ map: tex(c, rx, ry), normalMap: normalMap(hc, 1.5, rx, ry), roughness: opt.roughness ?? 0.42, clearcoat: opt.clearcoat ?? 0.35, clearcoatRoughness: 0.4 });
 }
+
+/* ---------- 屋外の写実的な部品 ---------- */
+
+/** 空のドーム：縦のグラデーション＋雲のムラ（opt.clouds 0〜1）＋星（opt.stars 個） */
+export function skyDome(stops, seed, opt = {}) {
+  const W = 1024, H = 512; const [c, x] = cnv(W, H); const R = rng(seed);
+  const g = x.createLinearGradient(0, 0, 0, H);
+  for (const [t, col] of stops) g.addColorStop(t, col);
+  x.fillStyle = g; x.fillRect(0, 0, W, H);
+  if (opt.clouds) {
+    const n = noiseCanvas(512, seed + 1, [[4, 0.4], [8, 0.3], [16, 0.2], [32, 0.1]]);
+    const d = n.getContext('2d').getImageData(0, 0, 512, 512).data;
+    const [cc, cx] = cnv(512, 512); const im = cx.createImageData(512, 512);
+    const col = new THREE.Color(opt.cloudColor ?? '#ffffff');
+    for (let i = 0; i < 512 * 512; i++) { const v = d[i * 4] / 255, th = 0.56 - opt.clouds * 0.12, a = Math.min(1, Math.max(0, (v - th) / 0.1)); im.data[i * 4] = col.r * 255; im.data[i * 4 + 1] = col.g * 255; im.data[i * 4 + 2] = col.b * 255; im.data[i * 4 + 3] = Math.min(255, a * (3 - 2 * a) * a * 255); }
+    cx.putImageData(im, 0, 0);
+    x.drawImage(cc, 0, H * (opt.cloudTop ?? 0.08), W, H * (opt.cloudH ?? 0.44));
+    if (opt.cloudShade) { x.globalCompositeOperation = 'multiply'; x.globalAlpha = 0.35; x.drawImage(cc, 6, H * (opt.cloudTop ?? 0.08) + 8, W, H * (opt.cloudH ?? 0.44)); x.globalAlpha = 1; x.globalCompositeOperation = 'source-over'; }
+  }
+  if (opt.stars) for (let k = 0; k < opt.stars; k++) { const sx = R() * W, sy = R() * H * 0.5, r = 0.4 + R() * 1.2; x.fillStyle = `rgba(255,250,220,${0.4 + R() * 0.6})`; x.beginPath(); x.arc(sx, sy, r, 0, 7); x.fill(); }
+  const t = tex(c); t.wrapS = THREE.RepeatWrapping;
+  return new THREE.Mesh(new THREE.SphereGeometry(opt.radius ?? 160, 48, 24), new THREE.MeshBasicMaterial({ map: t, side: THREE.BackSide, fog: false }));
+}
+
+/** 地面：色のムラ＋細かい凹凸（草地・畑・土） */
+export function groundMaterial(stops, seed, rx = 8, ry = 8, rough = 0.95) {
+  const g = noiseCanvas(512, seed, [[4, 0.35], [8, 0.25], [32, 0.2], [128, 0.2]]);
+  const fine = noiseCanvas(512, seed + 5, [[64, 0.4], [128, 0.3], [256, 0.3]]);
+  return new THREE.MeshStandardMaterial({ map: tex(colorize(g, stops), rx, ry), normalMap: normalMap(fine, 2.5, rx, ry), roughness: rough });
+}
+
+/** 石畳：丸みのある石を並べ、目地を暗く */
+export function cobbleMaterial(stops, seed, rx = 6, ry = 6) {
+  const N = 512; const R = rng(seed);
+  const [c, x] = cnv(N, N), [h, hx] = cnv(N, N);
+  x.fillStyle = '#3a3428'; x.fillRect(0, 0, N, N); hx.fillStyle = '#000'; hx.fillRect(0, 0, N, N);
+  const cols = stops.map((s) => s[1]);
+  for (let row = 0; row < 16; row++) for (let k = 0; k < 14; k++) {
+    const cx0 = (k + (row % 2) * 0.5) * (N / 14) + (R() - 0.5) * 6, cy0 = row * (N / 16) + (R() - 0.5) * 5;
+    const rw = N / 14 / 2 - 2 - R() * 3, rh = N / 16 / 2 - 2 - R() * 2;
+    for (const [dx, dy] of [[0, 0], [N, 0], [-N, 0], [0, N], [0, -N]]) {
+      x.fillStyle = cols[(R() * cols.length) | 0]; x.beginPath(); x.ellipse(cx0 + dx, cy0 + dy, rw, rh, (R() - 0.5) * 0.3, 0, 7); x.fill();
+      const gr = hx.createRadialGradient(cx0 + dx, cy0 + dy, 0, cx0 + dx, cy0 + dy, rw); gr.addColorStop(0, '#fff'); gr.addColorStop(1, '#202020');
+      hx.fillStyle = gr; hx.beginPath(); hx.ellipse(cx0 + dx, cy0 + dy, rw, rh, 0, 0, 7); hx.fill();
+    }
+  }
+  const n = colorize(noiseCanvas(N, seed + 2, [[16, 0.4], [64, 0.6]]), [[0, '#000000'], [1, '#ffffff']]);
+  x.globalAlpha = 0.18; x.globalCompositeOperation = 'multiply'; x.drawImage(n, 0, 0); x.globalCompositeOperation = 'source-over'; x.globalAlpha = 1;
+  return new THREE.MeshStandardMaterial({ map: tex(c, rx, ry), normalMap: normalMap(h, 3, rx, ry), roughness: 0.75 });
+}
+
+/** やわらかい光のにじみ（ガス灯・窓明かり・星） */
+let _glow = null;
+export function glowSprite(color, size, opacity = 1) {
+  if (!_glow) {
+    const [c, x] = cnv(128, 128); const g = x.createRadialGradient(64, 64, 0, 64, 64, 64);
+    g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.2, 'rgba(255,255,255,0.55)'); g.addColorStop(0.5, 'rgba(255,255,255,0.15)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    x.fillStyle = g; x.fillRect(0, 0, 128, 128);
+    _glow = new THREE.CanvasTexture(c); _glow.colorSpace = THREE.SRGBColorSpace;
+  }
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: _glow, color, transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+  s.scale.set(size, size, 1);
+  return s;
+}
+
+/** 草・麦などの細い茎をまとめて（InstancedMesh）。area: [x0,x1,z0,z1]、高さ h±、色の候補 */
+export function blades(count, area, h, colors, seed, opt = {}) {
+  const R = rng(seed);
+  const geo = new THREE.ConeGeometry(opt.w ?? 0.012, 1, 3, 1); geo.translate(0, 0.5, 0);
+  const g = new THREE.Group();
+  const per = Math.ceil(count / colors.length);
+  colors.forEach((col, ci) => {
+    const m = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ color: col, roughness: 0.9 }), per);
+    const mt = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
+    for (let i = 0; i < per; i++) {
+      const hh = h * (0.6 + R() * 0.8);
+      e.set((R() - 0.5) * (opt.lean ?? 0.5), R() * 6.28, (R() - 0.5) * (opt.lean ?? 0.5)); q.setFromEuler(e);
+      mt.compose(new THREE.Vector3(area[0] + R() * (area[1] - area[0]), 0, area[2] + R() * (area[3] - area[2])), q, new THREE.Vector3(1, hh, 1));
+      m.setMatrixAt(i, mt);
+    }
+    m.castShadow = !!opt.shadow; m.receiveShadow = true;
+    g.add(m);
+  });
+  return g;
+}
+
+/** 人のかたち（立ち姿）：服の色、頭、帽子（opt.hat）、スカート（opt.skirt） */
+export function personFigure(colors, h = 1.7, opt = {}) {
+  const g = new THREE.Group(); const s = h / 1.7;
+  const mat = (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.85 });
+  if (opt.skirt) { const sk = new THREE.Mesh(new THREE.ConeGeometry(0.3 * s, 0.95 * s, 18), mat(colors[1] ?? colors[0])); sk.position.y = 0.47 * s; sk.castShadow = true; g.add(sk); }
+  else for (const k of [-1, 1]) { const l = new THREE.Mesh(new THREE.CylinderGeometry(0.065 * s, 0.06 * s, 0.85 * s, 10), mat(colors[1] ?? '#2a2a34')); l.position.set(k * 0.09 * s, 0.42 * s, 0); l.castShadow = true; g.add(l); }
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.15 * s, 0.19 * s, 0.6 * s, 14), mat(colors[0])); torso.position.y = 1.15 * s; torso.castShadow = true; g.add(torso);
+  for (const k of [-1, 1]) { const a = new THREE.Mesh(new THREE.CylinderGeometry(0.045 * s, 0.04 * s, 0.58 * s, 8), mat(colors[0])); a.position.set(k * 0.21 * s, 1.12 * s, 0); a.rotation.z = k * 0.1; a.castShadow = true; g.add(a); }
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.11 * s, 16, 12), mat('#d8a888')); head.position.y = 1.58 * s; head.castShadow = true; g.add(head);
+  if (opt.hat) { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.17 * s, 0.17 * s, 0.015 * s, 16), mat(opt.hat)); b.position.y = 1.67 * s; g.add(b); const t = new THREE.Mesh(new THREE.CylinderGeometry(0.1 * s, 0.11 * s, 0.12 * s, 14), mat(opt.hat)); t.position.y = 1.73 * s; g.add(t); }
+  if (opt.bonnet) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.13 * s, 14, 8, 0, 6.29, 0, 1.6), mat(opt.bonnet)); b.position.y = 1.6 * s; g.add(b); }
+  return g;
+}
+
+/** 木の葉の塊（低ポリの球をゆがめて重ね、葉のムラのある質感） */
+export function foliage(colStops, n, spread, h, rMin, rMax, seed) {
+  const R = rng(seed);
+  const mat = new THREE.MeshStandardMaterial({ map: tex(colorize(noiseCanvas(128, seed, [[8, 0.4], [32, 0.3], [64, 0.3]]), colStops)), normalMap: normalMap(noiseCanvas(128, seed + 1, [[32, 0.5], [64, 0.5]]), 4), roughness: 0.9 });
+  const g = new THREE.Group();
+  for (let k = 0; k < n; k++) {
+    const geo = new THREE.IcosahedronGeometry(rMin + R() * (rMax - rMin), 2);
+    const p = geo.attributes.position; for (let i = 0; i < p.count; i++) { const f = 1 + (R() - 0.5) * 0.25; p.setXYZ(i, p.getX(i) * f, p.getY(i) * f, p.getZ(i) * f); }
+    geo.computeVertexNormals();
+    const s = new THREE.Mesh(geo, mat); s.position.set((R() - 0.5) * spread, h * (0.3 + R() * 0.7), (R() - 0.5) * spread * 0.7); s.castShadow = true; s.receiveShadow = true;
+    g.add(s);
+  }
+  return g;
+}
