@@ -791,8 +791,25 @@ function showWin(meta, text) {
   $('win-title').textContent = t('winTitle', { t: ttitle(meta) });
   $('win-text').textContent = text + (first && nx ? t('unlockedNext', { t: ttitle(nx) }) : '') + (!nx ? t('allDone') : '');
   $('win-next').classList.toggle('hidden', !nx);
+  setupShare(meta);
   $('win').classList.remove('hidden');
 }
+
+const SHARE_URL = 'https://techgym.jp/column/claude-code-game-gogh/';
+let shareText = '';
+function setupShare(meta) {
+  shareText = t('shareText', { t: ttitle(meta) });
+  const u = encodeURIComponent(SHARE_URL), tx = encodeURIComponent(shareText);
+  $('share-x').href = `https://twitter.com/intent/tweet?text=${tx}&url=${u}&hashtags=${encodeURIComponent('ゴッホ,ClaudeCode')}`;
+  $('share-fb').href = `https://www.facebook.com/sharer/sharer.php?u=${u}`;
+  $('share-line').href = `https://social-plugins.line.me/lineit/share?url=${u}&text=${tx}`;
+  $('share-native').classList.toggle('hidden', !navigator.share);
+}
+$('share-native').onclick = () => navigator.share?.({ title: document.title, text: shareText, url: SHARE_URL }).catch(() => {});
+$('share-copy').onclick = async () => {
+  try { await navigator.clipboard.writeText(`${shareText} ${SHARE_URL}`); toast(t('copied')); }
+  catch { prompt('URL', SHARE_URL); }
+};
 
 const realThumbs = {};
 const realThumbAsked = new Set();
