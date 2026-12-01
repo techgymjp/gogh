@@ -87,8 +87,19 @@ export function soft(w, h, d, mat, x, y, z, r = 0.05) {
  * defs: [{name, make, type:'floor'|'air'|'wall', pos, rot, r}]
  */
 export function makePieces(root, defs, setWallPose) {
-  return defs.map((d) => {
+  return defs.map((d0) => {
+    let d = d0;
     const group = d.make();
+    // recenter：部品の座標がまとめて作った物の座標のままでも、その部品自身の足もとを原点にする（散らばり・持ち方が自然になる）
+    if (d.recenter) {
+      group.updateMatrixWorld(true);
+      const bb = new THREE.Box3().setFromObject(group);
+      const off = new THREE.Vector3((bb.min.x + bb.max.x) / 2, bb.min.y, (bb.min.z + bb.max.z) / 2);
+      for (const c of group.children) c.position.sub(off);
+      off.applyAxisAngle(new THREE.Vector3(0, 1, 0), d.rot ?? 0);
+      d = { ...d, pos: [d.pos[0] + off.x, d.pos[1] + off.y, d.pos[2] + off.z] };
+      if (d.scatterY != null && d.recenterScatter) d.scatterY += 0;
+    }
     const p = { ...d, group, locked: false };
     if (d.type === 'wall') setWallPose(p, d.wall, d.pos); else { group.position.set(...d.pos); group.rotation.y = d.rot ?? 0; }
     p.home = { pos: group.position.clone(), rot: group.rotation.y, wall: d.wall };
@@ -124,12 +135,14 @@ export function finishWorld(renderer, root, pieces, cam, bg = 0x15110e) {
   renderer.setRenderTarget(null); rt.dispose();
   computeOrderByMask(pieces, cam.position, 6);
   // 重力：支え（needs）がないと立てない物は、支えを先に置く。支えの方は逆に待たない
-  for (const p of pieces) for (const n of p.needs ?? []) {
-    const sup = pieces.find((q) => q.name === n);
-    if (!sup) continue;
-    if (!p.after.includes(sup)) p.after.push(sup);
-    sup.after = sup.after.filter((q) => q !== p);
-  }
+  const byName = new Map(pieces.map((q) => [q.name, q]));
+  const supports = (p, seen = new Set()) => { for (const n of p.needs ?? []) { const q = byName.get(n); if (q && !seen.has(q)) { seen.add(q); supports(q, seen); } } return seen; };
+  for (const p of pieces) for (const n of p.needs ?? []) { const sup = byName.get(n); if (sup && !p.after.includes(sup)) p.after.push(sup); }
+  // 支える物は、それに（間接的にでも）乗る物を待たない（順番の行き詰まりを防ぐ）
+  for (const p of pieces) for (const sup of supports(p)) sup.after = sup.after.filter((q) => q !== p);
+  // それでも残る循環（重なり同士）を、奥行きの近い方から外す
+  const reach = (a, b, seen = new Set()) => { if (a === b) return true; if (seen.has(a)) return false; seen.add(a); return a.after.some((x) => reach(x, b, seen)); };
+  for (const p of pieces) p.after = p.after.filter((q) => !reach(q, p) || (p.needs ?? []).includes(q.name));
 
   // 完成図（ギャラリーの見本）：画家の視点から一枚
   const PW = 640, PH = Math.round(640 / cam.aspect);

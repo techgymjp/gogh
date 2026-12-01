@@ -274,7 +274,8 @@ function placeLevel(data, meta) {
       const r = Math.max(sz.x, sz.z) / 2;
       box.expandByPoint(o.pos.clone().add(new THREE.Vector3(-r, 0, -r)));
       box.expandByPoint(o.pos.clone().add(new THREE.Vector3(r, sz.y, r)));
-      // 運び先（正解の場所）も画面に入れる
+      // 運び先（正解の場所）も画面に入れる（ただし遠すぎる運び先は除く）
+      if (o.p.home.pos.distanceTo(data.freeTarget ?? o.p.home.pos) > (data.freeMaxDist ?? 99) * 0.8) continue;
       box.expandByPoint(o.p.home.pos.clone().add(new THREE.Vector3(-r, 0, -r)));
       box.expandByPoint(o.p.home.pos.clone().add(new THREE.Vector3(r, sz.y, r)));
     }

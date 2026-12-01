@@ -44,19 +44,19 @@ function waterMaterial() {
  * 各岸の門形の柱の上に長い腕があり、腕の運河側の端から鎖で床の先を吊り上げ、陸側の端には重り。
  * 原点は橋の床の中央（運河をx方向に渡る）
  */
-function makeBridge() {
+function makeBridge(side, kind) {
   const g = new THREE.Group();
   const wood = woodMaterial('#e8d088', '#bc9e5c', 411, 2, 1, 6, { roughness: 0.75, clearcoat: 0 });
   const darkWood = woodMaterial('#a88a58', '#6a5434', 412, 1, 1, 4, { roughness: 0.8, clearcoat: 0 });
   const iron = new THREE.MeshStandardMaterial({ color: 0x26262a, roughness: 0.4, metalness: 0.75 });
   const L = CW + 0.8, W = 3.2, half = L / 2, A = 0.3; // A：床の上がる角度
   const box = (parent, w, h, d, m, x, y, z) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.castShadow = true; b.receiveShadow = true; parent.add(b); return b; };
-  const rod = (a, b2, r, m) => { const c = new THREE.Mesh(new THREE.CylinderGeometry(r, r, a.distanceTo(b2), 6), m); c.position.copy(a).add(b2).multiplyScalar(0.5); c.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b2.clone().sub(a).normalize()); c.castShadow = true; g.add(c); return c; };
+  const rodTo = (parent, a, b2, r, m) => { const c = new THREE.Mesh(new THREE.CylinderGeometry(r, r, a.distanceTo(b2), 6), m); c.position.copy(a).add(b2).multiplyScalar(0.5); c.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b2.clone().sub(a).normalize()); c.castShadow = true; parent.add(c); return c; };
   const PH = 6.0; // 腕の支点の高さ
-  for (const s of [-1, 1]) {
+  for (const s of [side]) {
     const hx = s * half; // 蝶番（岸の縁）
     // 跳ね上げ床（蝶番を中心に、運河の中央側の先が上がる）
-    const leaf = new THREE.Group(); leaf.position.set(hx, 0, 0); leaf.rotation.z = s * -A * -1 * -1; leaf.rotation.z = -s * -A; g.add(leaf);
+    const leaf = new THREE.Group(); leaf.position.set(hx, 0, 0); if (kind === 'leaf') g.add(leaf);
     leaf.rotation.z = s > 0 ? -A : A;
     const dir = -s; // 蝶番から中央へ向かう向き（x）
     for (let k = 0; k < 8; k++) box(leaf, half / 8 - 0.03, 0.12, W, wood, dir * (k + 0.5) * (half / 8), -0.06, 0);
@@ -69,15 +69,16 @@ function makeBridge() {
     // 床の先（吊り点）の位置（世界＝橋の座標）
     const tipLocal = new THREE.Vector3(dir * (half - 0.2), 0, 0);
     leaf.updateMatrix();
-    // 門形の柱（岸側）
+    // 門形の柱（岸側）。床だけのときは見えない仮の入れ物に作る
+    const gg = kind === 'gantry' ? g : new THREE.Group();
     const px = hx - dir * 0.6;
     for (const sz of [-1, 1]) {
-      box(g, 0.32, PH, 0.32, wood, px, PH / 2 - 0.3, sz * (W / 2 + 0.25));
-      const br = box(g, 0.14, 3.2, 0.14, wood, px + s * 1.0, 1.3, sz * (W / 2 + 0.25)); br.rotation.z = s * 0.55;
+      box(gg, 0.32, PH, 0.32, wood, px, PH / 2 - 0.3, sz * (W / 2 + 0.25));
+      const br = box(gg, 0.14, 3.2, 0.14, wood, px + s * 1.0, 1.3, sz * (W / 2 + 0.25)); br.rotation.z = s * 0.55;
     }
-    box(g, 0.3, 0.3, W + 0.9, wood, px, PH - 0.3, 0);
-    box(g, 0.24, 0.24, W + 0.9, wood, px, PH - 1.7, 0);
-    for (const sz of [-1, 1]) { const x1 = box(g, 0.1, Math.hypot(W + 0.5, 1.4), 0.1, wood, px, PH - 1.0, 0); x1.rotation.x = sz * Math.atan2(W + 0.5, 1.4); }
+    box(gg, 0.3, 0.3, W + 0.9, wood, px, PH - 0.3, 0);
+    box(gg, 0.24, 0.24, W + 0.9, wood, px, PH - 1.7, 0);
+    for (const sz of [-1, 1]) { const x1 = box(gg, 0.1, Math.hypot(W + 0.5, 1.4), 0.1, wood, px, PH - 1.0, 0); x1.rotation.x = sz * Math.atan2(W + 0.5, 1.4); }
     // 腕：支点は柱の上。床と同じ角度で傾き、運河側の端が上がり、陸側の重りが下がる
     const pivot = new THREE.Vector3(px, PH, 0);
     const armDir = new THREE.Vector3(dir * Math.cos(A), Math.sin(A), 0);
@@ -86,16 +87,36 @@ function makeBridge() {
       const near = pivot.clone().addScaledVector(armDir, half - 0.2 + 0.6).setZ(z);
       const back = pivot.clone().addScaledVector(armDir, -3.0).setZ(z);
       const arm = new THREE.Mesh(new THREE.BoxGeometry(near.distanceTo(back), 0.26, 0.26), wood);
-      arm.position.copy(near).add(back).multiplyScalar(0.5); arm.rotation.z = Math.atan2(near.y - back.y, near.x - back.x); arm.castShadow = true; g.add(arm);
-      const cw = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.6, 0.6), darkWood); cw.position.copy(back).add(new THREE.Vector3(0, -0.35, 0)); cw.castShadow = true; g.add(cw);
+      arm.position.copy(near).add(back).multiplyScalar(0.5); arm.rotation.z = Math.atan2(near.y - back.y, near.x - back.x); arm.castShadow = true; gg.add(arm);
+      const cw = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.6, 0.6), darkWood); cw.position.copy(back).add(new THREE.Vector3(0, -0.35, 0)); cw.castShadow = true; gg.add(cw);
       // 鎖：腕の先から床の先へ
       const tip = tipLocal.clone().setZ(z).applyMatrix4(leaf.matrix);
-      rod(near, tip.clone().add(new THREE.Vector3(0, 0.05, 0)), 0.035, iron);
+      rodTo(gg, near, tip.clone().add(new THREE.Vector3(0, 0.05, 0)), 0.035, iron);
       // 腕の先の金具
-      const hook = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 6), iron); hook.position.copy(near); g.add(hook);
+      const hook = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 6), iron); hook.position.copy(near); gg.add(hook);
     }
   }
   return g;
+}
+
+
+/** 石積みの橋台（左右）と、その上の道 */
+function abutment(sideX) {
+  const g = new THREE.Group();
+  const stone = stoneMaterial(454, 6, 1);
+  const roadMat = groundMaterial([[0, '#b89a6a'], [0.5, '#d0b480'], [1, '#e4cc98']], 455, 4, 1);
+  const [x0, x1] = sideX < 0 ? [CX - CW / 2 - 14, CX - CW / 2 - 0.3] : [CX + CW / 2 + 0.3, CX + CW / 2 + 14];
+  const w = x1 - x0, cx = (x0 + x1) / 2;
+  const abut = new THREE.Mesh(new THREE.BoxGeometry(w, DECK, 4), stoneMaterial(456 + Math.round(x0), w / 3, DECK / 3)); abut.position.set(cx, DECK / 2, BZ); abut.castShadow = true; abut.receiveShadow = true; g.add(abut);
+  const cap = new THREE.Mesh(new THREE.BoxGeometry(w + 0.2, 0.25, 4.3), stone); cap.position.set(cx, DECK + 0.12, BZ); g.add(cap);
+  const road = new THREE.Mesh(new THREE.PlaneGeometry(w, 3.4), roadMat); road.rotation.x = -Math.PI / 2; road.position.set(cx, DECK + 0.26, BZ); g.add(road);
+  return g;
+}
+function farmhouse() {
+  const house = new THREE.Group();
+  const hw = new THREE.Mesh(new THREE.BoxGeometry(6, 4, 5), plasterMaterial([[0, '#e0c890'], [1, '#f0dcb0']], 470, 1, 1)); hw.position.y = 2; house.add(hw);
+  const hr = new THREE.Mesh(new THREE.ConeGeometry(4.6, 2.2, 4), new THREE.MeshStandardMaterial({ color: 0xc8603a, roughness: 0.8 })); hr.rotation.y = Math.PI / 4; hr.position.y = 5.1; hr.scale.set(1, 1, 0.8); house.add(hr);
+  return house;
 }
 
 /** 馬車：幌のついた荷車と馬（橋へ向かって進む） */
@@ -116,10 +137,11 @@ function makeCarriage() {
   return cart;
 }
 
-function poplars() {
+function poplars(only = -1) {
   const g = new THREE.Group(); const R = rng(421);
   const bark = new THREE.MeshStandardMaterial({ color: 0x8a7a5a, roughness: 0.9 });
-  for (const [x, z, h] of [[0, 0, 11], [1.6, 1.0, 9], [-1.4, 1.4, 9.5], [2.8, -0.6, 7.5]]) {
+  for (const [i, [x, z, h]] of [[0, 0, 11], [1.6, 1.0, 9], [-1.4, 1.4, 9.5], [2.8, -0.6, 7.5]].entries()) {
+    if (only >= 0 && i !== only) continue;
     const t = new THREE.Group(); t.position.set(x, 0, z);
     const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.22, h * 0.6, 8), bark); tr.position.y = h * 0.3; tr.castShadow = true; t.add(tr);
     const f = foliage([[0, '#4a6a2a'], [0.5, '#7a9a3a'], [0.8, '#a8b850'], [1, '#c8c870']], 6, 1.4, h * 0.7, 0.6, 1.0, 430 + Math.round(x * 10));
@@ -129,15 +151,17 @@ function poplars() {
   return g;
 }
 
-function washers() {
+function washers(only = -1) {
   const g = new THREE.Group();
   const cols = [['#e8703a', '#2a4a8a'], ['#3a5aa8', '#e0d8c0'], ['#f0ecd8', '#c83a2a'], ['#c83a2a', '#3a5aa8']];
   [[0, 0, 0, 0.3], [0.8, 0.1, 0.3, 0.42], [1.6, 0.05, 0.5, 0.36], [-0.8, -0.2, 0.8, 0.25]].forEach(([x, y, z, lean], i) => {
+    if (only >= 0 && i !== only) return;
     const p = personFigure(cols[i], 1.6, { skirt: true, bonnet: '#f4f0e6' });
     // 水辺にかがむ（上半身を前に倒す）
     p.children.forEach((c) => { if (c.position.y > 0.9) { c.position.z += Math.sin(lean) * (c.position.y - 0.9); c.position.y = 0.9 + Math.cos(lean) * (c.position.y - 0.9); c.rotation.x = lean; } });
     p.position.set(x, y, z); p.rotation.y = -1.3; g.add(p);
   });
+  if (only > 0) return g;
   const basket = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.22, 0.3, 16), new THREE.MeshStandardMaterial({ color: 0xc8a058, roughness: 0.9 })); basket.position.set(0.4, 0.15, -0.5); basket.castShadow = true; g.add(basket);
   return g;
 }
@@ -169,21 +193,10 @@ function makeLand() {
   // 左岸は水辺へゆるい土手、右岸は石の護岸
   const slope = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 140), grassL); slope.rotation.set(-Math.PI / 2, -0.47, 0); slope.position.set(CX - CW / 2 - 0.75, BANK / 2, -40); slope.receiveShadow = true; g.add(slope);
   const wallR = new THREE.Mesh(new THREE.BoxGeometry(0.6, BANK + 0.3, 140), stone); wallR.position.set(CX + CW / 2 + 0.3, (BANK + 0.3) / 2 - 0.15, -40); wallR.receiveShadow = true; g.add(wallR);
-  // 橋台（石積み）と、橋へ上る土手の道
   const roadMat = groundMaterial([[0, '#b89a6a'], [0.5, '#d0b480'], [1, '#e4cc98']], 455, 4, 1);
-  for (const [x0, x1] of [[CX - CW / 2 - 14, CX - CW / 2 - 0.3], [CX + CW / 2 + 0.3, CX + CW / 2 + 14]]) {
-    const w = x1 - x0, cx = (x0 + x1) / 2;
-    const abut = new THREE.Mesh(new THREE.BoxGeometry(w, DECK, 4), stoneMaterial(456 + Math.round(x0), w / 3, DECK / 3)); abut.position.set(cx, DECK / 2, BZ); abut.castShadow = true; abut.receiveShadow = true; g.add(abut);
-    const cap = new THREE.Mesh(new THREE.BoxGeometry(w + 0.2, 0.25, 4.3), stone); cap.position.set(cx, DECK + 0.12, BZ); g.add(cap);
-    const road = new THREE.Mesh(new THREE.PlaneGeometry(w, 3.4), roadMat); road.rotation.x = -Math.PI / 2; road.position.set(cx, DECK + 0.26, BZ); g.add(road);
-  }
   // 遠くの畑と並木、農家
   const far = new THREE.Mesh(new THREE.PlaneGeometry(400, 160), groundMaterial([[0, '#7a9a40'], [0.5, '#a8b850'], [1, '#d0c060']], 457, 40, 16)); far.rotation.x = -Math.PI / 2; far.position.set(0, BANK - 0.02, -190); g.add(far);
   for (let k = 0; k < 14; k++) { const f = foliage([[0, '#3a5a2a'], [1, '#6a8a3a']], 3, 3, 3, 1.2, 1.8, 460 + k); f.position.set(-60 + k * 9, BANK, -105 - (k % 3) * 3); g.add(f); }
-  const house = new THREE.Group(); house.position.set(30, BANK, -80);
-  const hw = new THREE.Mesh(new THREE.BoxGeometry(6, 4, 5), plasterMaterial([[0, '#e0c890'], [1, '#f0dcb0']], 470, 1, 1)); hw.position.y = 2; house.add(hw);
-  const hr = new THREE.Mesh(new THREE.ConeGeometry(4.6, 2.2, 4), new THREE.MeshStandardMaterial({ color: 0xc8603a, roughness: 0.8 })); hr.rotation.y = Math.PI / 4; hr.position.y = 5.1; hr.scale.set(1, 1, 0.8); house.add(hr);
-  g.add(house);
   // 左岸の草むら（動かない）
   const grass = blades(2500, [-16, CX - CW / 2 - 1.5, -30, 8], 0.5, [0x9a8a30, 0x7a8a2a, 0xb09a3a], 471, { w: 0.012 }); grass.position.y = BANK; g.add(grass);
   return g;
@@ -199,13 +212,21 @@ export async function buildWorldLanglois(renderer) {
   sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -28, right: 28, top: 28, bottom: -28, near: 1, far: 100 });
   root.add(sun, sun.target);
 
+  const bridgeAt = [CX, DECK + 0.25, BZ];
+  const P = (name, make, pos, extra = {}) => ({ name, make, type: 'floor', pos, rot: 0, r: 1.6, snapR: 1.4, recenter: true, ...extra });
   const defs = [
-    { name: '跳ね橋', make: () => makeBridge(), type: 'floor', pos: [CX, DECK + 0.25, BZ], rot: 0, r: 2.5, snapR: 1.6, scatterY: BANK },
-    { name: '馬車', make: () => makeCarriage(), type: 'floor', pos: [CX - CW / 2 - 3.6, DECK + 0.25, BZ], rot: 0, r: 1.4, snapR: 1.1, scatterY: BANK },
-    { name: '右のポプラ', make: () => poplars(), type: 'floor', pos: [CX + CW / 2 + 9, BANK, -28], rot: 0, r: 1.5, snapR: 1.4 },
-    { name: '洗濯女たち', make: () => washers(), type: 'floor', pos: [CX - CW / 2 - 1.8, BANK - 0.35, -8], rot: 0, r: 1.2, snapR: 1.0, scatterY: BANK },
-    { name: '小舟', make: () => boat(), type: 'floor', pos: [CX - 2.6, 0, -4.5], rot: -0.9, r: 1.3, snapR: 1.0, scatterY: BANK },
-    { name: '手前の葦', make: () => blades(160, [-1.4, 1.4, -0.9, 0.9], 2.0, [0x9a9a3a, 0x6a7a2a, 0xa8984a], 472, { w: 0.02, lean: 0.35, shadow: true }), type: 'floor', pos: [CX + CW / 2 - 0.8, 0, -2], rot: 0, r: 1.2, snapR: 1.0, scatterY: BANK },
+    P('左の橋台', () => abutment(-1), [0, 0, 0], { r: 3, snapR: 1.8, scatterY: BANK }),
+    P('右の橋台', () => abutment(1), [0, 0, 0], { r: 3, snapR: 1.8, scatterY: BANK }),
+    P('左の門柱と腕', () => makeBridge(-1, 'gantry'), bridgeAt, { r: 1.8, scatterY: BANK, needs: ['左の橋台'] }),
+    P('右の門柱と腕', () => makeBridge(1, 'gantry'), bridgeAt, { r: 1.8, scatterY: BANK, needs: ['右の橋台'] }),
+    P('左の跳ね上げ床', () => makeBridge(-1, 'leaf'), bridgeAt, { r: 2.4, scatterY: BANK, needs: ['左の門柱と腕'] }),
+    P('右の跳ね上げ床', () => makeBridge(1, 'leaf'), bridgeAt, { r: 2.4, scatterY: BANK, needs: ['右の門柱と腕'] }),
+    P('馬車', () => makeCarriage(), [CX - CW / 2 - 3.6, DECK + 0.25, BZ], { r: 1.4, snapR: 1.1, scatterY: BANK, needs: ['左の橋台'], recenter: false }),
+    ...[0, 1, 2, 3].map((i) => P(`ポプラ（${i + 1}）`, () => poplars(i), [CX + CW / 2 + 9, BANK, -28], { r: 1, snapR: 1.0 })),
+    ...[0, 1, 2, 3].map((i) => P(`洗濯女（${i + 1}）`, () => washers(i), [CX - CW / 2 - 1.8, BANK - 0.35, -8], { r: 0.5, snapR: 0.7, scatterY: BANK })),
+    P('小舟', () => boat(), [CX - 2.6, 0, -4.5], { rot: -0.9, r: 1.3, snapR: 1.0, scatterY: BANK, recenter: false }),
+    P('手前の葦', () => blades(160, [-1.4, 1.4, -0.9, 0.9], 2.0, [0x9a9a3a, 0x6a7a2a, 0xa8984a], 472, { w: 0.02, lean: 0.35, shadow: true }), [CX + CW / 2 - 0.8, 0, -2], { r: 1.2, snapR: 1.0, scatterY: BANK, recenter: false }),
+    P('農家', () => farmhouse(), [30, BANK, -80], { r: 3, snapR: 4, recenter: false }),
   ];
   const pieces = makePieces(root, defs, () => {});
   THREE.ColorManagement.enabled = cm;
@@ -219,7 +240,7 @@ export async function buildWorldLanglois(renderer) {
     kind: 'place', free: true, realistic: true, root, cam, pieces, preview,
     bounds: { x0: -16, x1: 18, z0: -34, z1: 6 },
     walls: [], wallItems: [],
-    scatter: (ps, seed) => scatterFloor(ps, seed, { x0: -13, x1: CX - CW / 2 - 1.6, z0: -13, zMax: 3, gap: 2.0, minHome: 4 }),
+    scatter: (ps, seed) => scatterFloor(ps, seed, { x0: -24, x1: CX - CW / 2 - 1.6, z0: -26, zMax: 6, gap: 1.6, minHome: 3 }),
     aspect: 65 / 54, bg: 0x6aa4de, lift: 2, pivotDist: 12,
     camBox: { x0: -22, x1: 24, y0: 1.4, y1: 18, z0: -42, z1: 16 },
     freeTarget: new THREE.Vector3(-4, 1.5, -10), playOffset: new THREE.Vector3(5, 7, 15), freeMaxDist: 34,
