@@ -39,57 +39,81 @@ function waterMaterial() {
   return new THREE.MeshPhysicalMaterial({ map: tex(col, 3, 10), normalMap: normalMap(n, 1.2, 3, 10), roughness: 0.08, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.05 });
 }
 
-/** 跳ね橋：原点は橋の床の中央（運河をx方向に渡る） */
+/**
+ * 跳ね橋（ラングロワ橋）：両側から上がる二枚の跳ね上げ床。開きつつある状態。
+ * 各岸の門形の柱の上に長い腕があり、腕の運河側の端から鎖で床の先を吊り上げ、陸側の端には重り。
+ * 原点は橋の床の中央（運河をx方向に渡る）
+ */
 function makeBridge() {
   const g = new THREE.Group();
-  const wood = woodMaterial('#e6cc84', '#b89a58', 411, 2, 1, 6, { roughness: 0.75, clearcoat: 0 });
+  const wood = woodMaterial('#e8d088', '#bc9e5c', 411, 2, 1, 6, { roughness: 0.75, clearcoat: 0 });
   const darkWood = woodMaterial('#a88a58', '#6a5434', 412, 1, 1, 4, { roughness: 0.8, clearcoat: 0 });
-  const iron = new THREE.MeshStandardMaterial({ color: 0x2a2a2e, roughness: 0.45, metalness: 0.7 });
-  const B = (w, h, d, m, x, y, z, rz = 0) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.rotation.z = rz; b.castShadow = true; b.receiveShadow = true; g.add(b); return b; };
-  const L = CW + 1.2, W = 3.2;
-  // 床と梁
-  for (let k = 0; k < 14; k++) B(L / 14 - 0.03, 0.12, W, wood, -L / 2 + (k + 0.5) * (L / 14), -0.06, 0);
-  for (const z of [-W / 2 + 0.15, 0, W / 2 - 0.15]) B(L, 0.22, 0.18, darkWood, 0, -0.25, z);
-  // 手すり
+  const iron = new THREE.MeshStandardMaterial({ color: 0x26262a, roughness: 0.4, metalness: 0.75 });
+  const L = CW + 0.8, W = 3.2, half = L / 2, A = 0.3; // A：床の上がる角度
+  const box = (parent, w, h, d, m, x, y, z) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.castShadow = true; b.receiveShadow = true; parent.add(b); return b; };
+  const rod = (a, b2, r, m) => { const c = new THREE.Mesh(new THREE.CylinderGeometry(r, r, a.distanceTo(b2), 6), m); c.position.copy(a).add(b2).multiplyScalar(0.5); c.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b2.clone().sub(a).normalize()); c.castShadow = true; g.add(c); return c; };
+  const PH = 6.0; // 腕の支点の高さ
   for (const s of [-1, 1]) {
-    B(L, 0.08, 0.08, wood, 0, 1.0, s * (W / 2 - 0.05));
-    B(L, 0.06, 0.06, wood, 0, 0.55, s * (W / 2 - 0.05));
-    for (let k = 0; k <= 12; k++) B(0.07, 1.0, 0.07, wood, -L / 2 + (k * L) / 12, 0.5, s * (W / 2 - 0.05));
-  }
-  // 2組の門形の柱、上の横木、跳ね上げ腕と鎖、筋交い
-  for (const x of [-2.2, 2.2]) {
-    for (const s of [-1, 1]) {
-      B(0.3, 5.6, 0.3, wood, x, 2.8, s * (W / 2 + 0.2));
-      const br = B(0.14, 3.6, 0.14, wood, x - Math.sign(x) * 0.9, 1.6, s * (W / 2 + 0.2)); br.rotation.z = Math.sign(x) * 0.5;
-      // 長い腕（陸側へ長く、運河側へ短く）
-      const arm = B(6.4, 0.24, 0.24, wood, x + Math.sign(x) * 0.4, 5.9, s * (W / 2 + 0.2), -Math.sign(x) * 0.08);
-      const tip = new THREE.Vector3(x - Math.sign(x) * 2.6, 5.9 + 0.22, s * (W / 2 + 0.2));
-      const foot = new THREE.Vector3(x - Math.sign(x) * 2.4, 0.3, s * (W / 2 - 0.05));
-      const ch = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, tip.distanceTo(foot), 6), iron);
-      ch.position.copy(tip).add(foot).multiplyScalar(0.5); ch.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), foot.clone().sub(tip).normalize()); g.add(ch);
-      // 腕の陸側の端の重り
-      B(0.5, 0.5, 0.5, darkWood, x + Math.sign(x) * 3.5, 5.6, s * (W / 2 + 0.2));
+    const hx = s * half; // 蝶番（岸の縁）
+    // 跳ね上げ床（蝶番を中心に、運河の中央側の先が上がる）
+    const leaf = new THREE.Group(); leaf.position.set(hx, 0, 0); leaf.rotation.z = s * -A * -1 * -1; leaf.rotation.z = -s * -A; g.add(leaf);
+    leaf.rotation.z = s > 0 ? -A : A;
+    const dir = -s; // 蝶番から中央へ向かう向き（x）
+    for (let k = 0; k < 8; k++) box(leaf, half / 8 - 0.03, 0.12, W, wood, dir * (k + 0.5) * (half / 8), -0.06, 0);
+    for (const z of [-W / 2 + 0.15, 0, W / 2 - 0.15]) box(leaf, half, 0.22, 0.18, darkWood, dir * half / 2, -0.25, z);
+    for (const sz of [-1, 1]) {
+      box(leaf, half, 0.08, 0.08, wood, dir * half / 2, 1.0, sz * (W / 2 - 0.05));
+      box(leaf, half, 0.06, 0.06, wood, dir * half / 2, 0.55, sz * (W / 2 - 0.05));
+      for (let k = 0; k <= 6; k++) box(leaf, 0.07, 1.0, 0.07, wood, dir * (k * half) / 6, 0.5, sz * (W / 2 - 0.05));
     }
-    B(0.3, 0.3, W + 0.8, wood, x, 5.55, 0);
-    B(0.24, 0.24, W + 0.8, wood, x, 4.2, 0);
-    const cr1 = B(0.12, Math.hypot(W + 0.4, 1.3), 0.12, wood, x, 4.85, 0); cr1.rotation.x = Math.atan2(W + 0.4, 1.3); cr1.rotation.z = 0;
+    // 床の先（吊り点）の位置（世界＝橋の座標）
+    const tipLocal = new THREE.Vector3(dir * (half - 0.2), 0, 0);
+    leaf.updateMatrix();
+    // 門形の柱（岸側）
+    const px = hx - dir * 0.6;
+    for (const sz of [-1, 1]) {
+      box(g, 0.32, PH, 0.32, wood, px, PH / 2 - 0.3, sz * (W / 2 + 0.25));
+      const br = box(g, 0.14, 3.2, 0.14, wood, px + s * 1.0, 1.3, sz * (W / 2 + 0.25)); br.rotation.z = s * 0.55;
+    }
+    box(g, 0.3, 0.3, W + 0.9, wood, px, PH - 0.3, 0);
+    box(g, 0.24, 0.24, W + 0.9, wood, px, PH - 1.7, 0);
+    for (const sz of [-1, 1]) { const x1 = box(g, 0.1, Math.hypot(W + 0.5, 1.4), 0.1, wood, px, PH - 1.0, 0); x1.rotation.x = sz * Math.atan2(W + 0.5, 1.4); }
+    // 腕：支点は柱の上。床と同じ角度で傾き、運河側の端が上がり、陸側の重りが下がる
+    const pivot = new THREE.Vector3(px, PH, 0);
+    const armDir = new THREE.Vector3(dir * Math.cos(A), Math.sin(A), 0);
+    for (const sz of [-1, 1]) {
+      const z = sz * (W / 2 + 0.25);
+      const near = pivot.clone().addScaledVector(armDir, half - 0.2 + 0.6).setZ(z);
+      const back = pivot.clone().addScaledVector(armDir, -3.0).setZ(z);
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(near.distanceTo(back), 0.26, 0.26), wood);
+      arm.position.copy(near).add(back).multiplyScalar(0.5); arm.rotation.z = Math.atan2(near.y - back.y, near.x - back.x); arm.castShadow = true; g.add(arm);
+      const cw = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.6, 0.6), darkWood); cw.position.copy(back).add(new THREE.Vector3(0, -0.35, 0)); cw.castShadow = true; g.add(cw);
+      // 鎖：腕の先から床の先へ
+      const tip = tipLocal.clone().setZ(z).applyMatrix4(leaf.matrix);
+      rod(near, tip.clone().add(new THREE.Vector3(0, 0.05, 0)), 0.035, iron);
+      // 腕の先の金具
+      const hook = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 6), iron); hook.position.copy(near); g.add(hook);
+    }
   }
-  // 馬車（荷車と馬）
-  const cart = new THREE.Group(); cart.position.set(0.9, 0, 0.1);
+  return g;
+}
+
+/** 馬車：幌のついた荷車と馬（橋へ向かって進む） */
+function makeCarriage() {
+  const cart = new THREE.Group();
   const cm = new THREE.MeshStandardMaterial({ color: 0x5a4a34, roughness: 0.8 }), cover = new THREE.MeshStandardMaterial({ color: 0x2a2a30, roughness: 0.7 });
   const body = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.5, 1.1), cm); body.position.y = 0.9; body.castShadow = true; cart.add(body);
   const hood = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 1.3, 16, 1, false, 0, Math.PI), cover); hood.rotation.z = Math.PI / 2; hood.rotation.y = Math.PI / 2; hood.position.y = 1.15; hood.castShadow = true; cart.add(hood);
   for (const z of [-0.6, 0.6]) { const w = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.05, 8, 24), cover); w.position.set(0, 0.45, z); cart.add(w); }
   const hm = new THREE.MeshStandardMaterial({ color: 0x4a3424, roughness: 0.8 });
-  const horse = new THREE.Group(); horse.position.set(-1.7, 0, 0);
+  const horse = new THREE.Group(); horse.position.set(1.7, 0, 0); horse.rotation.y = Math.PI;
   const hb = new THREE.Mesh(new THREE.CapsuleGeometry(0.26, 0.9, 4, 12), hm); hb.rotation.z = Math.PI / 2; hb.position.y = 1.15; horse.add(hb);
   for (const [x, z] of [[-0.4, 0.14], [0.4, 0.14], [-0.4, -0.14], [0.4, -0.14]]) { const l = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.04, 0.95, 8), hm); l.position.set(x, 0.48, z); horse.add(l); }
   const nk = new THREE.Mesh(new THREE.CapsuleGeometry(0.13, 0.5, 4, 8), hm); nk.position.set(-0.7, 1.5, 0); nk.rotation.z = 0.7; horse.add(nk);
   const hd = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.2, 0.2), hm); hd.position.set(-0.95, 1.72, 0); horse.add(hd);
   horse.traverse((o) => { if (o.isMesh) o.castShadow = true; });
   cart.add(horse);
-  g.add(cart);
-  return g;
+  return cart;
 }
 
 function poplars() {
@@ -177,6 +201,7 @@ export async function buildWorldLanglois(renderer) {
 
   const defs = [
     { name: '跳ね橋', make: () => makeBridge(), type: 'floor', pos: [CX, DECK + 0.25, BZ], rot: 0, r: 2.5, snapR: 1.6, scatterY: BANK },
+    { name: '馬車', make: () => makeCarriage(), type: 'floor', pos: [CX - CW / 2 - 3.6, DECK + 0.25, BZ], rot: 0, r: 1.4, snapR: 1.1, scatterY: BANK },
     { name: '右のポプラ', make: () => poplars(), type: 'floor', pos: [CX + CW / 2 + 9, BANK, -28], rot: 0, r: 1.5, snapR: 1.4 },
     { name: '洗濯女たち', make: () => washers(), type: 'floor', pos: [CX - CW / 2 - 1.8, BANK - 0.35, -8], rot: 0, r: 1.2, snapR: 1.0, scatterY: BANK },
     { name: '小舟', make: () => boat(), type: 'floor', pos: [CX - 2.6, 0, -4.5], rot: -0.9, r: 1.3, snapR: 1.0, scatterY: BANK },

@@ -109,34 +109,29 @@ function makeTree() {
   return g;
 }
 
-function makeLand(mats) {
-  const g = new THREE.Group();
-  g.add(skyDome([[0, '#0c1c72'], [0.3, '#1a3290'], [0.5, '#2e50ae'], [1, '#3a5ab4']], 531, { clouds: 0.25, cloudColor: '#4a6ac4', cloudTop: 0.2, cloudH: 0.3 }));
-  // 土の広場（黄土色、踏み固められたムラ）と、通りの轍
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), groundMaterial([[0, '#b8925a'], [0.35, '#cfa86a'], [0.65, '#dcb87a'], [1, '#e8cc94']], 532, 30, 30));
-  ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; g.add(ground);
-  const road = new THREE.Mesh(new THREE.PlaneGeometry(5, 46), groundMaterial([[0, '#9a8060'], [0.5, '#b49470'], [1, '#c8aa84']], 533, 2, 10));
-  road.rotation.set(-Math.PI / 2, 0, -1.25); road.position.set(10, 0.01, -14); road.receiveShadow = true; g.add(road);
-  // 家並み（黄色い家は角に建つ）
+function wallMaterials() {
   const W = (stops, seed) => plasterMaterial(stops, seed, 2, 2, { cracks: 4 });
   const yellow = W([[0, '#d8a830'], [0.5, '#ecc244'], [1, '#f6d868']], 541);
   const yellow2 = W([[0, '#cc9c3a'], [0.5, '#dcb048'], [1, '#e8c460']], 542);
   const pink = W([[0, '#c88a78'], [0.5, '#d8a08c'], [1, '#e8b8a4']], 543);
   const pale = W([[0, '#c8c49a'], [0.5, '#d8d4aa'], [1, '#e8e4c0']], 544);
   const green = W([[0, '#a8bc90'], [0.5, '#b8cca0'], [1, '#cadcb4']], 545);
-  const place = (o, x, z, ry = 0.25) => { const h = house(o, mats); h.position.set(x, 0, z); h.rotation.y = ry; g.add(h); };
-  place({ w: 5, h: 6.5, d: 4.5, wall: yellow, shutter: 0x3e8a4e, cols: 3, rows: 2, door: true }, -1.6, -11);
-  place({ w: 5, h: 5.2, d: 4.5, wall: yellow2, shutter: 0x6a8a9a, cols: 3, rows: 2, roofH: 1.1 }, -7, -12);
-  place({ w: 5, h: 4.6, d: 4.5, wall: pink, shutter: 0x4a7a6a, cols: 2, rows: 2, roofH: 1.0 }, -12.5, -13.2);
-  place({ w: 6, h: 9, d: 5, wall: pale, shutter: 0x7aa0a0, cols: 4, rows: 3, roofH: 1.2 }, 3.6, -16);
-  for (let k = 0; k < 3; k++) place({ w: 4, h: 6.5 - k * 0.6, d: 4, wall: k % 2 ? green : yellow2, shutter: 0x4a7a6a, cols: 2, rows: 2, roofH: 1.0, front: false }, 8.5 + k * 4.2, -17.5 - k * 1.4);
-  // ピンクの日よけ（左の店）：布の垂れと支柱
+  return { yellow, yellow2, pink, pale, green };
+}
+
+/** 日よけ付きの家（左の店） */
+function shopHouse(o, mats) {
+  const h = house(o, mats);
   const cloth = plasterMaterial([[0, '#d8a8a0'], [0.5, '#e8bab0'], [1, '#f4d0c8']], 546, 1, 1, { cracks: 0 }); cloth.side = THREE.DoubleSide; cloth.roughness = 0.95;
-  const aw = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.04, 1.8), cloth); aw.position.set(-6.75, 2.75, -8.9); aw.rotation.set(0.32, 0.25, 0); aw.castShadow = true; g.add(aw);
-  const val = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.35, 0.03), cloth); val.position.set(-6.55, 2.35, -8.05); val.rotation.y = 0.25; g.add(val);
-  // 鉄道橋：石のアーチの高架
+  const aw = new THREE.Mesh(new THREE.BoxGeometry(o.w - 0.6, 0.04, 1.8), cloth); aw.position.set(0, 2.75, o.d / 2 + 0.85); aw.rotation.x = 0.32; aw.castShadow = true; h.add(aw);
+  const val = new THREE.Mesh(new THREE.BoxGeometry(o.w - 0.6, 0.35, 0.03), cloth); val.position.set(0, 2.35, o.d / 2 + 1.72); h.add(val);
+  return h;
+}
+
+/** 鉄道橋：石のアーチの高架（原点は橋の中央の地面） */
+function viaduct() {
   const st = stoneMaterial(551, 10, 1), st2 = stoneMaterial(552, 1, 1);
-  const bridge = new THREE.Group(); bridge.position.set(BR.x, 0, BR.z); bridge.rotation.y = BR.ry;
+  const bridge = new THREE.Group();
   const deck = new THREE.Mesh(new THREE.BoxGeometry(46, 0.9, 3.0), st); deck.position.set(10, RAIL - 0.45, 0); deck.castShadow = true; bridge.add(deck);
   const parapet = new THREE.Mesh(new THREE.BoxGeometry(46, 0.5, 0.25), st); parapet.position.set(10, RAIL + 0.25, 1.4); bridge.add(parapet);
   for (let k = 0; k < 10; k++) {
@@ -146,9 +141,20 @@ function makeLand(mats) {
   }
   const rails = new THREE.MeshStandardMaterial({ color: 0x5a5a60, roughness: 0.3, metalness: 0.9 });
   for (const z of [-0.5, 0.5]) { const r = new THREE.Mesh(new THREE.BoxGeometry(46, 0.08, 0.08), rails); r.position.set(10, RAIL + 0.04, z); bridge.add(r); }
-  g.add(bridge);
-  // 広場の砂の山
-  for (const [x, z, s] of [[-6, -1.5, 1], [5.5, -7, 0.7]]) { const m = new THREE.Mesh(new THREE.SphereGeometry(2.4 * s, 24, 12, 0, 6.29, 0, 1.2), ground.material); m.scale.y = 0.28; m.position.set(x, 0, z); m.receiveShadow = true; g.add(m); }
+  return bridge;
+}
+
+function sandPile(mat, s) { const m = new THREE.Mesh(new THREE.SphereGeometry(2.4 * s, 24, 12, 0, 6.29, 0, 1.2), mat); m.scale.y = 0.28; m.receiveShadow = true; m.castShadow = true; const g = new THREE.Group(); g.add(m); return g; }
+
+let groundMat = null;
+function makeLand(mats) {
+  const g = new THREE.Group();
+  g.add(skyDome([[0, '#0c1c72'], [0.3, '#1a3290'], [0.5, '#2e50ae'], [1, '#3a5ab4']], 531, { clouds: 0.25, cloudColor: '#4a6ac4', cloudTop: 0.2, cloudH: 0.3 }));
+  // 土の広場（黄土色、踏み固められたムラ）と、通りの轍
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), groundMat = groundMaterial([[0, '#b8925a'], [0.35, '#cfa86a'], [0.65, '#dcb87a'], [1, '#e8cc94']], 532, 30, 30));
+  ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; g.add(ground);
+  const road = new THREE.Mesh(new THREE.PlaneGeometry(5, 46), groundMaterial([[0, '#9a8060'], [0.5, '#b49470'], [1, '#c8aa84']], 533, 2, 10));
+  road.rotation.set(-Math.PI / 2, 0, -1.25); road.position.set(10, 0.01, -14); road.receiveShadow = true; g.add(road);
   return g;
 }
 
@@ -169,8 +175,20 @@ export async function buildWorldYellowHouse(renderer) {
 
   // 汽車は鉄道橋の上（橋の向きに合わせる）
   const trainPos = new THREE.Vector3(BR.x, RAIL + 0.08, BR.z).add(new THREE.Vector3(4 * Math.cos(BR.ry), 0, -4 * Math.sin(BR.ry)));
+  const wm = wallMaterials();
+  const H = (name, o, x, z, shop = false) => ({ name, make: () => (shop ? shopHouse : house)(o, mats), type: 'floor', pos: [x, 0, z], rot: 0.25, r: Math.max(o.w, o.d) / 2, snapR: 1.6 });
   const defs = [
-    { name: '汽車', make: () => makeTrain(mats), type: 'floor', pos: trainPos.toArray(), rot: BR.ry, r: 2.5, snapR: 2.2, scatterY: 0 },
+    H('黄色い家', { w: 5, h: 6.5, d: 4.5, wall: wm.yellow, shutter: 0x3e8a4e, cols: 3, rows: 2, door: true }, -1.6, -11),
+    H('日よけの店', { w: 5, h: 5.2, d: 4.5, wall: wm.yellow2, shutter: 0x6a8a9a, cols: 3, rows: 2, roofH: 1.1 }, -7, -12, true),
+    H('ピンクの家', { w: 5, h: 4.6, d: 4.5, wall: wm.pink, shutter: 0x4a7a6a, cols: 2, rows: 2, roofH: 1.0 }, -12.5, -13.2),
+    H('奥の高い家', { w: 6, h: 9, d: 5, wall: wm.pale, shutter: 0x7aa0a0, cols: 4, rows: 3, roofH: 1.2 }, 3.6, -16),
+    H('右の家（1）', { w: 4, h: 6.5, d: 4, wall: wm.yellow2, shutter: 0x4a7a6a, cols: 2, rows: 2, roofH: 1.0, front: false }, 8.5, -17.5),
+    H('右の家（2）', { w: 4, h: 5.9, d: 4, wall: wm.green, shutter: 0x4a7a6a, cols: 2, rows: 2, roofH: 1.0, front: false }, 12.7, -18.9),
+    H('右の家（3）', { w: 4, h: 5.3, d: 4, wall: wm.yellow2, shutter: 0x4a7a6a, cols: 2, rows: 2, roofH: 1.0, front: false }, 16.9, -20.3),
+    { name: '鉄道橋', make: () => viaduct(), type: 'floor', pos: [BR.x, 0, BR.z], rot: BR.ry, r: 4, snapR: 2.4 },
+    { name: '左の砂山', make: () => sandPile(groundMat, 1), type: 'floor', pos: [-6, 0, -1.5], rot: 0, r: 2.4, snapR: 1.2 },
+    { name: '右の砂山', make: () => sandPile(groundMat, 0.7), type: 'floor', pos: [5.5, 0, -7], rot: 0, r: 1.7, snapR: 1.2 },
+    { name: '汽車', make: () => makeTrain(mats), type: 'floor', pos: trainPos.toArray(), rot: BR.ry, r: 2.5, snapR: 2.2, scatterY: 0, needs: ['鉄道橋'] },
     { name: '左の木', make: () => makeTree(), type: 'floor', pos: [-13, 0, -8.5], rot: 0, r: 1.6, snapR: 1.4 },
     { name: '街灯', make: () => makeLamp(), type: 'floor', pos: [-7.2, 0, -1.5], rot: 0, r: 0.4, snapR: 1.0 },
     { name: '道ゆく男', make: () => personFigure(['#2a2e46', '#1e2030'], 1.76, { hat: '#1a1a22' }), type: 'floor', pos: [1.2, 0, -6.2], rot: -0.5, r: 0.4, snapR: 0.9 },
@@ -187,7 +205,7 @@ export async function buildWorldYellowHouse(renderer) {
     kind: 'place', free: true, realistic: true, root, cam, pieces, preview,
     bounds: { x0: -18, x1: 30, z0: -30, z1: 8 },
     walls: [], wallItems: [],
-    scatter: (ps, seed) => scatterFloor(ps, seed, { x0: -7, x1: 7, z0: -7, zMax: 1.5, gap: 2.0, minHome: 3 }),
+    scatter: (ps, seed) => scatterFloor(ps, seed, { x0: -18, x1: 20, z0: -9, zMax: 5, gap: 2.0, minHome: 3 }),
     aspect: 91.5 / 72, bg: 0x2546a8, lift: 2, pivotDist: 10,
     camBox: { x0: -22, x1: 30, y0: 1.2, y1: 20, z0: -32, z1: 16 },
     freeTarget: new THREE.Vector3(0, 1.5, -6), playOffset: new THREE.Vector3(2, 7, 14), freeMaxDist: 30,

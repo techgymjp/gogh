@@ -5,9 +5,9 @@
 export const LEVELS = [
   { key: 'sunflowers', type: 'world', pieces: 5, title: 'ひまわり', year: 1889, size: [95, 73], museum: 'ファン・ゴッホ美術館（アムステルダム）', music: 'day',
     real: { files: ['Vincent_van_Gogh_-_Sunflowers_-_VGM_F458.jpg'], search: 'Van Gogh Sunflowers 1889 Van Gogh Museum F458' } },
-  { key: 'langlois', type: 'world', pieces: 5, title: 'アルルの跳ね橋', year: 1888, size: [54, 65], museum: 'クレラー＝ミュラー美術館（オッテルロー）', music: 'day',
+  { key: 'langlois', type: 'world', pieces: 6, title: 'アルルの跳ね橋', year: 1888, size: [54, 65], museum: 'クレラー＝ミュラー美術館（オッテルロー）', music: 'day',
     real: { files: ['Vincent_van_Gogh_-_Langlois_Bridge_at_Arles_with_Women_Washing_-_Google_Art_Project.jpg'], search: 'Langlois Bridge at Arles with Women Washing Van Gogh' } },
-  { key: 'yellowhouse', type: 'world', pieces: 5, title: '黄色い家', year: 1888, size: [72, 91.5], museum: 'ファン・ゴッホ美術館（アムステルダム）', music: 'day',
+  { key: 'yellowhouse', type: 'world', pieces: 15, title: '黄色い家', year: 1888, size: [72, 91.5], museum: 'ファン・ゴッホ美術館（アムステルダム）', music: 'day',
     real: { files: ["Vincent_van_Gogh_-_The_yellow_house_('The_street')_-_Google_Art_Project.jpg"], search: 'Van Gogh The Yellow House The Street 1888' } },
   { key: 'auvers', type: 'world', pieces: 5, title: 'オーヴェルの教会', year: 1890, size: [94, 74], museum: 'オルセー美術館（パリ）', music: 'day',
     real: { files: ['Vincent_van_Gogh_-_The_Church_in_Auvers-sur-Oise,_View_from_the_Chevet_-_Google_Art_Project.jpg'], search: 'Van Gogh Church at Auvers 1890' } },
