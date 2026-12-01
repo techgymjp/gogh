@@ -7,6 +7,8 @@ import { buildDiorama } from './diorama.js';
 import { PAINTINGS } from './paintings.js';
 import { LEVELS, tierOf } from './levels.js';
 import { buildWorldBedroom } from './world_bedroom.js';
+import { buildWorldNightCafe } from './world_nightcafe.js';
+const WORLDS = { bedroom: buildWorldBedroom, nightcafe: buildWorldNightCafe };
 
 THREE.ColorManagement.enabled = false;
 
@@ -167,7 +169,7 @@ async function loadPlace(meta) {
   showLoading(true, `《${meta.title}》を描いています…`);
   let data;
   if (meta.type === 'world') {
-    data = await buildWorldBedroom(renderer);
+    data = await WORLDS[meta.key](renderer);
   } else if (meta.type === 'bedroom') {
     const d = await buildBedroom(renderer, (f, name) => setLoad(f, `${name} に絵の具を置いています`));
     const R = d.ROOM;
@@ -307,7 +309,7 @@ function placeLevel(data, meta) {
     const v = view.position, R = data.ROOM;
     return w === 'back' ? v.z > R.z0 : w === 'left' ? v.x > R.x0 : w === 'right' ? v.x < R.x1 : true;
   }
-  const pickables = () => pieces.filter((p) => !p.locked && p.group.visible).flatMap((p) => { const a = []; p.group.traverse((m) => m.isMesh && a.push(m)); return a; });
+  const pickables = () => pieces.filter((p) => !p.locked && p.group.visible).flatMap((p) => { const a = []; p.group.traverse((m) => (m.isMesh || m.isSprite) && a.push(m)); return a; });
 
   function blockers(p) { return p.after.filter((q) => !q.locked); }
   let orderToastAt = 0;

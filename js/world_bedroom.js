@@ -3,63 +3,9 @@
 import * as THREE from 'three';
 import { rng } from './painter.js';
 import { miniCanvas } from './bedroom.js';
-import { computeOrderByMask } from './diorama.js';
+import { cnv, tex, brushed, planks, M, box, cyl, soft, makePieces, finishWorld } from './world_common.js';
 
 export const ROOM = { x0: -1.75, x1: 1.75, z0: -3.4, z1: 1.2, h: 2.9 };
-
-/* ---------- 絵の具で塗ったような質感（UVで貼る） ---------- */
-function cnv(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; }
-function tex(c, rx = 1, ry = 1) {
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.repeat.set(rx, ry);
-  t.anisotropy = 8;
-  return t;
-}
-/** 筆跡の質感：base の上に、角度 ang のまわりで短いストロークを重ねる */
-function brushed(w, h, base, cols, ang = Math.PI / 2, n = 2600, len = 26, wid = 6, seed = 1) {
-  const [c, x] = cnv(w, h); const R = rng(seed);
-  x.fillStyle = base; x.fillRect(0, 0, w, h);
-  x.lineCap = 'round';
-  for (let i = 0; i < n; i++) {
-    const px = R() * w, py = R() * h, a = ang + (R() - 0.5) * 0.9, L = len * (0.5 + R());
-    x.strokeStyle = cols[(R() * cols.length) | 0]; x.globalAlpha = 0.18 + R() * 0.3; x.lineWidth = wid * (0.7 + R() * 0.9);
-    x.beginPath(); x.moveTo(px - Math.cos(a) * L / 2, py - Math.sin(a) * L / 2); x.lineTo(px + Math.cos(a) * L / 2, py + Math.sin(a) * L / 2); x.stroke();
-  }
-  x.globalAlpha = 1;
-  return c;
-}
-function planks(w, h, cols, seam, n, grain, seed = 2, along = 'v') {
-  const [c, x] = cnv(w, h); const R = rng(seed);
-  for (let i = 0; i < n; i++) {
-    const s = along === 'v' ? w / n : h / n;
-    let v = -R() * 80;
-    while (v < (along === 'v' ? h : w)) {
-      const L = 60 + R() * 160;
-      x.fillStyle = cols[(R() * cols.length) | 0];
-      if (along === 'v') x.fillRect(i * s, v, s + 1, L); else x.fillRect(v, i * s, L, s + 1);
-      x.fillStyle = seam;
-      if (along === 'v') { x.fillRect(i * s, v, s, 2); } else { x.fillRect(v, i * s, 2, s); }
-      v += L;
-    }
-    x.fillStyle = seam;
-    if (along === 'v') x.fillRect(i * s, 0, 2, h); else x.fillRect(0, i * s, w, 2);
-  }
-  // 木目・筆跡
-  x.lineCap = 'round';
-  for (let k = 0; k < 1400; k++) {
-    x.strokeStyle = grain[(R() * grain.length) | 0]; x.globalAlpha = 0.35; x.lineWidth = 2 + R() * 3;
-    const px = R() * w, py = R() * h, L = 20 + R() * 40;
-    x.beginPath();
-    if (along === 'v') { x.moveTo(px, py); x.lineTo(px + (R() - 0.5) * 3, py + L); } else { x.moveTo(px, py); x.lineTo(px + L, py + (R() - 0.5) * 3); }
-    x.stroke();
-  }
-  x.globalAlpha = 1;
-  return c;
-}
-
-const M = (opt) => new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0, ...opt });
 
 function materials() {
   const wall = tex(brushed(512, 512, '#8f9be0', ['#a2acea', '#808dd6', '#b0b8ee', '#8894dc'], Math.PI / 2, 2600, 30, 9, 3), 2, 1);
@@ -86,17 +32,6 @@ function materials() {
   };
 }
 
-/* ---------- 形 ---------- */
-function box(w, h, d, mat, x = 0, y = 0, z = 0) {
-  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
-  m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true;
-  return m;
-}
-function cyl(rt, rb, h, mat, x = 0, y = 0, z = 0, seg = 16) {
-  const m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg), mat);
-  m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true;
-  return m;
-}
 function archBoard(W, hSide, hMid, t, mat) {
   const s = new THREE.Shape();
   s.moveTo(-W / 2, 0); s.lineTo(W / 2, 0); s.lineTo(W / 2, hSide);
@@ -108,18 +43,6 @@ function archBoard(W, hSide, hMid, t, mat) {
   const m = new THREE.Mesh(g, mat); m.castShadow = true; m.receiveShadow = true;
   return m;
 }
-/** ふくらんだ布（枕・掛け布）：角の丸い箱 */
-function soft(w, h, d, mat, x, y, z, r = 0.05) {
-  const s = new THREE.Shape();
-  const hw = w / 2 - r, hd = d / 2 - r;
-  s.moveTo(-hw, -d / 2); s.lineTo(hw, -d / 2); s.quadraticCurveTo(w / 2, -d / 2, w / 2, -hd); s.lineTo(w / 2, hd);
-  s.quadraticCurveTo(w / 2, d / 2, hw, d / 2); s.lineTo(-hw, d / 2); s.quadraticCurveTo(-w / 2, d / 2, -w / 2, hd); s.lineTo(-w / 2, -hd); s.quadraticCurveTo(-w / 2, -d / 2, -hw, -d / 2);
-  const g = new THREE.ExtrudeGeometry(s, { depth: h - r * 2, bevelEnabled: true, bevelSize: r * 0.9, bevelThickness: r, bevelSegments: 4, curveSegments: 6 });
-  g.rotateX(-Math.PI / 2); g.translate(0, -(h - r * 2) / 2, 0);
-  const m = new THREE.Mesh(g, mat); m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true;
-  return m;
-}
-
 function makeBed(m) {
   const g = new THREE.Group(); const W = 1.35, L = 2.0;
   for (const sx of [-1, 1]) {
@@ -264,55 +187,13 @@ export async function buildWorldBedroom(renderer) {
     { name: '風景画', make: () => makeFrame(0.62, 0.44, 'landscape', m.gold), type: 'wall', wall: 'back', pos: [0.32, 2.05, 0] },
     { name: '鏡', make: () => makeFrame(0.32, 0.44, 'mirror', m.dark), type: 'wall', wall: 'back', pos: [-1.42, 1.78, 0] },
   ];
-  const pieces = defs.map((d) => {
-    const group = d.make();
-    const p = { ...d, group, locked: false };
-    if (d.type === 'wall') setWallPose(p, d.wall, d.pos); else { group.position.set(...d.pos); group.rotation.y = d.rot; }
-    p.home = { pos: group.position.clone(), rot: group.rotation.y, wall: d.wall };
-    // 摘んだとき・はまったときに光らせる（ShaderMaterial の uniform と同じ使い方ができるように）
-    const mats = [];
-    group.traverse((o) => { if (o.isMesh) { o.userData.piece = p; o.material = o.material.clone(); o.material.userData.e0 = o.material.emissive.clone(); o.material.userData.ei0 = o.material.emissiveIntensity; mats.push(o.material); } });
-    let hv = 0, gv = 0;
-    const apply = () => mats.forEach((mm) => { const k = 0.25 * hv + 0.45 * gv; if (k > 0.001) { mm.emissive.setRGB(1, 0.82, 0.4); mm.emissiveIntensity = k; } else { mm.emissive.copy(mm.userData.e0); mm.emissiveIntensity = mm.userData.ei0; } });
-    group.userData.hl = { get value() { return hv; }, set value(v) { hv = v; apply(); } };
-    group.userData.glow = { get value() { return gv; }, set value(v) { gv = v; apply(); } };
-    root.add(group);
-    return p;
-  });
+  const pieces = makePieces(root, defs, setWallPose);
   THREE.ColorManagement.enabled = cm;
 
   // 画家の視点（絵の構図になる位置）
   const cam = new THREE.PerspectiveCamera(64, 92.3 / 73.6, 0.05, 60);
   cam.position.set(-0.22, 1.95, 0.55); cam.lookAt(0.08, 0.72, -3.4); cam.updateMatrixWorld();
-
-  // 重なり順：画家の視点から見て重なる物は奥から
-  const MW = 240, MH = 190;
-  const rt = new THREE.WebGLRenderTarget(MW, MH);
-  const white = new THREE.MeshBasicMaterial({ color: 0xffffff });
-  const sc = new THREE.Scene(); sc.overrideMaterial = white;
-  for (const p of pieces) {
-    const parent = p.group.parent; sc.add(p.group);
-    renderer.setRenderTarget(rt); renderer.setClearColor(0, 0); renderer.clear(); renderer.render(sc, cam);
-    const buf = new Uint8Array(MW * MH * 4); renderer.readRenderTargetPixels(rt, 0, 0, MW, MH, buf);
-    p.mask = new Uint8Array(MW * MH); for (let k = 0; k < p.mask.length; k++) p.mask[k] = buf[k * 4] > 0 ? 1 : 0;
-    parent.add(p.group);
-  }
-  renderer.setRenderTarget(null); rt.dispose();
-  computeOrderByMask(pieces, cam.position, 6);
-
-  // 完成図（ギャラリーの見本）：画家の視点から一枚
-  const PW = 640, PH = 510;
-  const rt2 = new THREE.WebGLRenderTarget(PW, PH, { colorSpace: THREE.SRGBColorSpace });
-  const sc2 = new THREE.Scene(); sc2.add(root); sc2.background = new THREE.Color(0x15110e);
-  const prevOut = renderer.outputColorSpace; renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.shadowMap.enabled = true;
-  renderer.setRenderTarget(rt2); renderer.render(sc2, cam);
-  const px = new Uint8Array(PW * PH * 4); renderer.readRenderTargetPixels(rt2, 0, 0, PW, PH, px);
-  renderer.setRenderTarget(null); renderer.outputColorSpace = prevOut; rt2.dispose(); sc2.remove(root);
-  const preview = document.createElement('canvas'); preview.width = PW; preview.height = PH;
-  const im = preview.getContext('2d').createImageData(PW, PH);
-  for (let y = 0; y < PH; y++) im.data.set(px.subarray((PH - 1 - y) * PW * 4, (PH - y) * PW * 4), y * PW * 4);
-  preview.getContext('2d').putImageData(im, 0, 0);
+  const preview = finishWorld(renderer, root, pieces, cam);
 
   return {
     kind: 'place', free: true, root, cam, pieces, preview, ROOM,
