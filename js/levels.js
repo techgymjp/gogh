@@ -19,7 +19,7 @@ export const LEVELS = [
     real: { files: ['Vincent_Willem_van_Gogh_015.jpg'], search: 'Van Gogh Cafe Terrace at Night 1888' } },
   { key: 'nightcafe', type: 'world', pieces: 16, title: '夜のカフェ', year: 1888, size: [72.4, 92.1], museum: 'イェール大学美術館（ニューヘイヴン）', music: 'night',
     real: { files: ['Vincent_Willem_van_Gogh_076.jpg'], search: 'Van Gogh The Night Cafe 1888 Yale' } },
-  { key: 'bedroom', type: 'world', pieces: 9, title: 'アルルの寝室', year: 1889, size: [73.6, 92.3], museum: 'シカゴ美術館', music: 'day',
+  { key: 'bedroom', type: 'world', pieces: 18, title: 'アルルの寝室', year: 1889, size: [73.6, 92.3], museum: 'シカゴ美術館', music: 'day',
     real: { aic: 28560, files: ['Vincent_van_Gogh_-_The_Bedroom_-_Google_Art_Project.jpg'], search: 'Van Gogh The Bedroom 1889 Art Institute of Chicago' } },
   { key: 'starry', type: 'world', pieces: 10, title: '星月夜', year: 1889, size: [73.7, 92.1], museum: 'ニューヨーク近代美術館', music: 'night',
     real: { files: ['Van_Gogh_-_Starry_Night_-_Google_Art_Project.jpg'], search: 'Van Gogh The Starry Night 1889 MoMA' } },

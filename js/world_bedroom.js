@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { rng } from './painter.js';
 import { miniCanvas } from './bedroom.js';
-import { cnv, tex, brushed, planks, M, box, cyl, soft, makePieces, finishWorld } from './world_common.js';
+import { cnv, tex, brushed, planks, M, box, cyl, soft, makePieces, finishWorld, scatterFloor } from './world_common.js';
 
 export const ROOM = { x0: -1.75, x1: 1.75, z0: -3.4, z1: 1.2, h: 2.9 };
 
@@ -125,33 +125,36 @@ function makeRoom(m) {
   vx.fillStyle = '#2f5a2a'; vx.beginPath(); vx.ellipse(170, 130, 40, 60, 0, 0, 7); vx.fill(); vx.fillStyle = '#e8c050'; vx.fillRect(0, 200, 256, 56);
   const view = new THREE.Mesh(new THREE.PlaneGeometry(3, 2.2), new THREE.MeshBasicMaterial({ map: tex(vc) }));
   view.position.set(wx, wy, z0 - 1.2); g.add(view);
-  g.add(box(ww + 0.08, 0.06, 0.16, m.green, wx, wy - wh / 2 - 0.03, z0 + 0.02));
-  g.add(box(ww + 0.08, 0.06, 0.12, m.green, wx, wy + wh / 2 + 0.03, z0));
-  for (const s of [-1, 1]) g.add(box(0.06, wh + 0.12, 0.12, m.green, wx + s * (ww / 2 + 0.03), wy, z0));
+  // 動かせる部品は parts に分けておく（あとでピースにする）
+  const parts = {}; const P = (k) => (parts[k] ??= (() => { const q = new THREE.Group(); g.add(q); return q; })());
+  P('窓枠').add(box(ww + 0.08, 0.06, 0.16, m.green, wx, wy - wh / 2 - 0.03, z0 + 0.02));
+  P('窓枠').add(box(ww + 0.08, 0.06, 0.12, m.green, wx, wy + wh / 2 + 0.03, z0));
+  for (const s of [-1, 1]) P('窓枠').add(box(0.06, wh + 0.12, 0.12, m.green, wx + s * (ww / 2 + 0.03), wy, z0));
   const casement = (side, ang) => {
     const hinge = new THREE.Group(); hinge.position.set(wx + side * ww / 2, wy, z0 + 0.04); hinge.rotation.y = side * ang;
     const pw = ww / 2, p = new THREE.Group(); p.position.x = -side * pw / 2; hinge.add(p);
     p.add(box(pw, wh, 0.04, m.green, 0, 0, 0));
     for (let k = 0; k < 3; k++) p.add(box(pw - 0.09, wh / 3 - 0.07, 0.045, m.glass, 0, (1 - k) * wh / 3, 0));
-    g.add(hinge);
+    P(side < 0 ? '左の窓' : '右の窓').add(hinge);
   };
   casement(-1, 0.75); casement(1, 0.6);
   // 服掛け（奥の壁）
-  g.add(box(0.75, 0.05, 0.05, m.peg, 0.55, 1.68, z0 + 0.03));
-  g.add(soft(0.2, 0.5, 0.07, m.coat, 0.3, 1.42, z0 + 0.07, 0.03));
-  g.add(soft(0.16, 0.42, 0.07, m.coat2, 0.51, 1.46, z0 + 0.08, 0.03));
-  const brim = cyl(0.17, 0.17, 0.015, m.straw, 0.8, 1.62, z0 + 0.18, 24); brim.rotation.x = Math.PI / 2 - 0.3; g.add(brim);
-  const crown = cyl(0.08, 0.09, 0.09, m.straw, 0.8, 1.66, z0 + 0.2, 20); crown.rotation.x = Math.PI / 2 - 0.3; g.add(crown);
+  P('服掛け').add(box(0.75, 0.05, 0.05, m.peg, 0.55, 1.68, z0 + 0.03));
+  P('青い上着').add(soft(0.2, 0.5, 0.07, m.coat, 0.3, 1.42, z0 + 0.07, 0.03));
+  P('青い上着').add(soft(0.16, 0.42, 0.07, m.coat2, 0.51, 1.46, z0 + 0.08, 0.03));
+  const brim = cyl(0.17, 0.17, 0.015, m.straw, 0.8, 1.62, z0 + 0.18, 24); brim.rotation.x = Math.PI / 2 - 0.3; P('麦わら帽子').add(brim);
+  const crown = cyl(0.08, 0.09, 0.09, m.straw, 0.8, 1.66, z0 + 0.2, 20); crown.rotation.x = Math.PI / 2 - 0.3; P('麦わら帽子').add(crown);
   // 扉（左右の壁の手前）
-  for (const [x, ry] of [[x0 + 0.02, Math.PI / 2], [x1 - 0.02, -Math.PI / 2]]) {
+  for (const [x, ry, dn] of [[x0 + 0.02, Math.PI / 2, '左の扉'], [x1 - 0.02, -Math.PI / 2, '右の扉']]) {
     const d = new THREE.Group(); d.position.set(x, 0, -0.45); d.rotation.y = ry;
     d.add(box(0.95, 2.1, 0.04, m.door, 0, 1.05, 0));
     for (const [px, py, ph] of [[-0.2, 1.45, 0.8], [0.2, 1.45, 0.8], [-0.2, 0.5, 0.7], [0.2, 0.5, 0.7]]) d.add(box(0.34, ph, 0.02, m.door, px, py, 0.03));
     d.add(cyl(0.02, 0.02, 0.06, m.gold, 0.36, 1.0, 0.05, 10));
-    g.add(d);
+    P(dn).add(d);
   }
   // 手ぬぐい（左の壁）
-  const tw = box(0.22, 0.75, 0.03, m.towel, x0 + 0.03, 1.28, -2.75); tw.rotation.y = Math.PI / 2; g.add(tw);
+  const tw = box(0.22, 0.75, 0.03, m.towel, x0 + 0.03, 1.28, -2.75); tw.rotation.y = Math.PI / 2; P('手ぬぐい').add(tw);
+  g.userData.parts = parts;
   return g;
 }
 
@@ -187,6 +190,10 @@ export async function buildWorldBedroom(renderer) {
     { name: '風景画', make: () => makeFrame(0.62, 0.44, 'landscape', m.gold), type: 'wall', wall: 'back', pos: [0.32, 2.05, 0] },
     { name: '鏡', make: () => makeFrame(0.32, 0.44, 'mirror', m.dark), type: 'wall', wall: 'back', pos: [-1.42, 1.78, 0] },
   ];
+  // 部屋の構造（窓・扉・服掛けなど）もピースに。支えのない物は床にばらける
+  const rp = room.userData.parts;
+  const RP = (name, extra = {}) => ({ name, make: () => { room.remove(rp[name]); return rp[name]; }, type: 'air', pos: [0, 0, 0], rot: 0, r: 0.35, snapR: 0.4, recenter: true, ...extra });
+  defs.push(RP('窓枠', { r: 0.5 }), RP('左の窓', { needs: ['窓枠'] }), RP('右の窓', { needs: ['窓枠'] }), RP('服掛け'), RP('青い上着', { needs: ['服掛け'] }), RP('麦わら帽子', { needs: ['服掛け'] }), RP('左の扉', { r: 0.5 }), RP('右の扉', { r: 0.5 }), RP('手ぬぐい'));
   const pieces = makePieces(root, defs, setWallPose);
   THREE.ColorManagement.enabled = cm;
 
@@ -218,6 +225,9 @@ export function setWallPose(p, wall, pos) {
 }
 
 function scatter(pieces, seed) {
+  // 窓・扉・服掛けなどの部品は、床の空いた所にばらける
+  scatterFloor(pieces.filter((p) => p.type === 'air'), seed + 7, { x0: ROOM.x0 + 0.3, x1: ROOM.x1 - 0.3, z0: ROOM.z0 + 0.4, zMax: 0.4, gap: 0.35, minHome: 0.8 });
+  pieces = pieces.filter((p) => p.type !== 'air');
   const R = rng(seed), placed = [];
   for (const p of pieces) {
     p.locked = false;
