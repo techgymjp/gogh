@@ -257,9 +257,10 @@ function makeVase(m) {
 function makeRoom(m) {
   const g = new THREE.Group();
   const plane = (w, h, mat) => { const p = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat); p.receiveShadow = true; return p; };
-  const back = plane(2.8, 2.6, m.wall); back.position.set(0, 1.3, -0.55); g.add(back);
-  for (const s of [-1, 1]) { const w = plane(3.2, 2.6, m.wall); w.position.set(s * 1.4, 1.3, 1.05); w.rotation.y = -s * Math.PI / 2; g.add(w); }
-  const fl = plane(2.8, 3.2, m.floor); fl.rotation.x = -Math.PI / 2; fl.position.set(0, 0, 1.05); g.add(fl);
+  const back = plane(2.8, 4.4, m.wall); back.position.set(0, 2.2, -0.55); g.add(back);
+  for (const s of [-1, 1]) { const w = plane(5.2, 4.4, m.wall); w.position.set(s * 1.4, 2.2, 2.05); w.rotation.y = -s * Math.PI / 2; g.add(w); }
+  const fl = plane(2.8, 5.2, m.floor); fl.rotation.x = -Math.PI / 2; fl.position.set(0, 0, 2.05); g.add(fl);
+  const ceil = plane(2.8, 5.2, m.wall); ceil.rotation.x = Math.PI / 2; ceil.position.set(0, 4.4, 2.05); g.add(ceil);
   g.add(box(2.8, 0.05, 0.95, m.table, 0, TABLE_Y - 0.025, -0.08));   // 天板
   g.add(box(2.8, TABLE_Y - 0.05, 0.03, m.table, 0, (TABLE_Y - 0.05) / 2, 0.38)); // 前板
   g.add(box(2.8, 0.006, 0.01, m.redLine, 0, TABLE_Y + 0.003, -0.545)); // 壁と天板の境の赤い線
@@ -321,9 +322,9 @@ export async function buildWorldSunflowers(renderer) {
     kind: 'place', free: true, realistic: true, root, cam, pieces, preview,
     bounds: { x0: -1.25, x1: 1.25, z0: -0.5, z1: 0.32 },
     walls: [], wallItems: [],
-    scatter: (ps, seed) => scatterFloor(ps, seed, { x0: -0.85, x1: 0.85, z0: -0.45, zMax: 0.3, gap: 0.3, minHome: 0.4 }),
+    scatter: (ps, seed) => scatterFloor(ps, seed, { x0: -0.8, x1: 0.8, z0: -0.1, zMax: 0.3, gap: 0.28, minHome: 0.3, avoidX: 0.26, lieZ: [-0.42, -0.3] }),
     aspect: 73 / 95, bg: 0x2a200e, lift: 0.25, pivotDist: 1.5,
-    camBox: { x0: -1.3, x1: 1.3, y0: 0.9, y1: 3.2, z0: 0.45, z1: 4.6 }, freeMaxDist: 5.5,
+    camBox: { x0: -1.3, x1: 1.3, y0: 0.9, y1: 2.6, z0: 0.45, z1: 4.4 }, freeMaxDist: 5.5,
     freeTarget: new THREE.Vector3(0, TABLE_Y + 0.2, -0.05), playOffset: new THREE.Vector3(0.15, 0.75, 1.75),
   };
 }

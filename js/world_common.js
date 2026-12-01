@@ -157,6 +157,8 @@ export function scatterFloor(pieces, seed, room) {
     for (let t = 0; t < 400 && !best; t++) {
       const mg = (p.r ?? 0.3) * 0.8;
       const v = new THREE.Vector3(room.x0 + mg + R() * (room.x1 - room.x0 - 2 * mg), p.scatterY ?? p.home.pos.y, room.z0 + mg + R() * (room.zMax - room.z0 - mg));
+      if (p.lie && room.lieZ) v.z = room.lieZ[0] + R() * (room.lieZ[1] - room.lieZ[0]); // 倒れる物は、花が手前を向くよう奥に根元
+      if (room.avoidX != null && Math.abs(v.x) < room.avoidX) continue;            // 花瓶の前後（隠れる所）は避ける
       const hx = Math.hypot(v.x - p.home.pos.x, v.z - p.home.pos.z);
       if (hx < (room.minHome ?? 1.0) || placed.some((q) => Math.hypot(q.x - v.x, q.z - v.z) < (room.gap ?? 0.7) + (p.r ?? 0.3) * 0.6)) continue;
       best = v;
@@ -165,7 +167,8 @@ export function scatterFloor(pieces, seed, room) {
     placed.push(best);
     p.group.position.copy(best);
     p.group.rotation.order = 'YXZ';
-    p.group.rotation.set(p.lie ?? 0, p.home.rot + ((2 + ((R() * 9) | 0)) * (R() < 0.5 ? -1 : 1) * Math.PI) / 12, 0);
+    const yaw = p.lie && room.lieZ ? (R() - 0.5) * 1.6 : p.home.rot + ((2 + ((R() * 9) | 0)) * (R() < 0.5 ? -1 : 1) * Math.PI) / 12;
+    p.group.rotation.set(p.lie ?? 0, yaw, 0);
     if (p.lie) { // 支えがないので倒れて、天板（lieY）の上に乗る
       p.group.updateMatrixWorld(true);
       const minY = new THREE.Box3().setFromObject(p.group).min.y;

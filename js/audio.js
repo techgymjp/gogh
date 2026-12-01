@@ -42,8 +42,9 @@ class Sound {
   }
 
   /** ユーザー操作の中で呼ぶ（ブラウザの自動再生制限） */
-  unlock() {
-    if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
+  /** ページを開いた時点で、音の部品（残響・ノイズ）を作っておく（まだ鳴らさない） */
+  prepare() {
+    if (this.ctx) return;
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     const c = (this.ctx = new AC());
@@ -63,6 +64,15 @@ class Sound {
     this.noise = c.createBuffer(1, c.sampleRate * 2, c.sampleRate);
     const nd = this.noise.getChannelData(0);
     for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+  }
+
+  /** 最初のタップで鳴らし始める（ブラウザの自動再生の決まり） */
+  unlock() {
+    this.prepare();
+    if (!this.ctx) return;
+    if (this.ctx.state === 'suspended') this.ctx.resume();
+    if (this.started) return;
+    this.started = true;
     this.play(this.want, true);
     if (this.clockOn) { this.clockOn = false; this.clock(true); }
   }
@@ -138,7 +148,7 @@ class Sound {
   /* ---------- 曲と環境音 ---------- */
   play(name, immediate = false) {
     this.want = name;
-    if (!this.ctx || (this.track && this.track.name === name)) return;
+    if (!this.ctx || !this.started || (this.track && this.track.name === name)) return;
     const c = this.ctx, now = c.currentTime;
     if (this.track) {
       const old = this.track;
@@ -240,7 +250,7 @@ class Sound {
   clock(on) {
     this.clockOn = on;
     if (!on) { clearInterval(this.clockTimer); this.clockTimer = null; return; }
-    if (!this.ctx || this.clockTimer) return;
+    if (!this.ctx || !this.started || this.clockTimer) return;
     let next = this.ctx.currentTime + 0.1, k = 0;
     this.clockTimer = setInterval(() => {
       while (next < this.ctx.currentTime + 0.3) { if (!this.muted) this.tick(next, k++ % 2); next += 1.0; }
@@ -270,7 +280,7 @@ class Sound {
 
   /* ---------- 効果音 ---------- */
   sfx(name) {
-    if (!this.ctx || this.muted) return;
+    if (!this.ctx || !this.started || this.muted) return;
     const c = this.ctx, t = c.currentTime + 0.01, out = this.sfxBus;
     const wood = (t0, f, vol, len = 0.09) => {
       const g = c.createGain(); g.connect(out);

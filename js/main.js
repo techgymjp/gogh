@@ -38,9 +38,14 @@ const sfx = new Proxy({}, { get: (_, k) => () => sound.sfx(k) });
 const unlockAudio = () => sound.unlock();
 addEventListener('pointerdown', unlockAudio, { capture: true });
 addEventListener('keydown', unlockAudio, { capture: true });
-function renderMute() { const b = $('btn-mute'); b.textContent = sound.muted ? '♪ 消音中' : '♪ 音あり'; b.classList.toggle('off', sound.muted); }
-$('btn-mute').onclick = () => { sound.unlock(); sound.setMuted(!sound.muted); renderMute(); };
+function renderMute() {
+  const b = $('btn-mute'); b.textContent = sound.muted ? '♪ 消音中' : '♪ 音あり'; b.classList.toggle('off', sound.muted);
+  const h = $('btn-mute-hud'); h.classList.toggle('off', sound.muted); h.title = sound.muted ? '消音中' : '音あり';
+}
+$('btn-mute').onclick = $('btn-mute-hud').onclick = () => { sound.unlock(); sound.setMuted(!sound.muted); renderMute(); };
 renderMute();
+// 音はページを開いた時点で準備しておく（最初のタップですぐ鳴る）
+sound.prepare();
 
 /* ---------- カンニング：本物の絵を3秒だけ ---------- */
 const commons = (f) => `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(f)}?width=1280`;
@@ -217,6 +222,9 @@ function placeLevel(data, meta) {
     else { p.group.position.copy(p.home.pos); p.group.rotation.set(0, p.home.rot, 0); }
     p.group.updateMatrixWorld(true);
     p.targetRot = p.home.rot; p.homeQuat = p.group.quaternion.clone();
+    // 正しい場所での「見た目の中心」（はまる判定に使う）
+    p.homeCenter = new THREE.Box3().setFromObject(p.group).getCenter(new THREE.Vector3());
+    p.cOff = p.homeCenter.clone().sub(p.home.pos);
     p.group.userData.hl.value = 0; p.group.userData.glow.value = 0;
   });
   frameAspect = data.aspect;
@@ -331,10 +339,24 @@ function placeLevel(data, meta) {
       c.className = 'chip' + (p.locked ? ' done' : '') + (p === sel ? ' sel' : '') + (wait ? ' wait' : '');
       c.textContent = p.name;
       if (wait) c.title = `先に：${blockers(p).map((q) => q.name).join('、')}`;
+      if (!p.locked) c.addEventListener('click', () => recall(p));
       chips.appendChild(c);
     }
     const done = pieces.filter((p) => p.locked).length;
     $('hud-name').textContent = `${meta.no}. ${meta.title}　${done} / ${pieces.length}`;
+  }
+  /** 名札をタップ：隠れて見えないピースでも、目の前（置ける面の上）に呼び出す */
+  function recall(p) {
+    if (p.locked || intro || won || tween || drag) return;
+    const r = new THREE.Raycaster(); r.setFromCamera(new THREE.Vector2(0, -0.3), view);
+    const y = p.group.position.y;
+    const pt = r.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -y), new THREE.Vector3())
+      ?? view.position.clone().add(view.getWorldDirection(new THREE.Vector3()).multiplyScalar(2));
+    const B = data.bounds;
+    pt.x = THREE.MathUtils.clamp(pt.x, B.x0 + 0.1, B.x1 - 0.1); pt.z = THREE.MathUtils.clamp(pt.z, B.z0 + 0.1, B.z1); pt.y = y;
+    p.recall = { from: p.group.position.clone(), to: pt, t: 0 };
+    select(p); sfx.pick();
+    toast(`「${p.name}」を手前に呼び出しました`, 1500);
   }
   function select(p) {
     if (sel) sel.group.userData.hl.value = 0;
@@ -416,7 +438,6 @@ function placeLevel(data, meta) {
       gm.matrixAutoUpdate = false;
       // ピースの中での相対姿勢を保ったまま、元の姿勢へ（倒れていても、起きた姿で）
       const rel = new THREE.Matrix4().copy(inv).multiply(m.matrixWorld);
-      if (p.lie) { const e = new THREE.Euler().setFromQuaternion(p.group.quaternion, 'YXZ'); if (Math.abs(e.x) > 0.01) rel.premultiply(new THREE.Matrix4().makeRotationX(e.x)); }
       gm.matrix.multiplyMatrices(home, rel);
       g.add(gm);
     });
@@ -429,6 +450,7 @@ function placeLevel(data, meta) {
   function showTarget(p) { hideTarget(); target = new THREE.Group(); target.add(ghostOf(p, 0x3a9cff, 0.4)); scene.add(target); target.userData.mats = target.children.map((c) => c.userData.mat); }
   // 先に置く物が残っているときは、その物の場所を橙色で光らせる
   function showBlockers(p) { hideTarget(); target = new THREE.Group(); for (const q of blockers(p)) target.add(ghostOf(q, 0xff9a3a, 0.35)); scene.add(target); target.userData.mats = target.children.map((c) => c.userData.mat); }
+  function setTargetColor(c) { target?.userData.mats.forEach((mm) => mm.color.setHex(c)); }
   function hideTarget() { if (target) { target.children.forEach((c) => scene.remove(c)); scene.remove(target); target = null; } }
 
   function hint() {
@@ -459,6 +481,8 @@ function placeLevel(data, meta) {
 
   return {
     data,
+    get dragState() { return drag ? { magnet: drag.magnet } : null; },
+    debugPick(x, y) { const h = pointerRay({ clientX: x, clientY: y }).intersectObjects(pickables(), false); return h.slice(0, 3).map((q) => [q.object.userData.piece?.name, q.object.type, +q.distance.toFixed(2)]); },
     eye: () => { if (intro) return startScatter(); if (!won) toEye(); },
     hint: () => { if (!intro) hint(); },
     look() {
@@ -470,22 +494,30 @@ function placeLevel(data, meta) {
     down(e) {
       if (intro) { e.stopImmediatePropagation(); startScatter(); return; }
       if (won || tween) return;
-      const hit = pointerRay(e).intersectObjects(pickables(), false)[0];
+      // 「復元せよ」と同じく、指でも掴みやすいよう少し外れた所も探す
+      const tol = e.pointerType === 'mouse' ? 8 : 18, cand = pickables();
+      let hit = null;
+      for (const [ox, oy] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [0.7, 0.7], [-0.7, 0.7], [0.7, -0.7], [-0.7, -0.7]]) {
+        hit = pointerRay({ clientX: e.clientX + ox * tol, clientY: e.clientY + oy * tol }).intersectObjects(cand, false)[0];
+        if (hit) break;
+      }
       if (!hit) return;
       e.stopImmediatePropagation();
       const p = hit.object.userData.piece;
       select(p); sfx.pick();
-      // 摘んだ瞬間に正しい向きへ。床の家具は少し持ち上げる
-      if (p.type !== 'wall') p.targetRot = p.home.rot;
-      if (p.type === 'floor') { p.baseY = p.group.position.y; p.group.position.y += 0.06; } // 今の高さから少し持ち上げる
-      if (p.lie) { p.baseY = p.group.position.y; p.group.rotation.x = 0; p.group.position.y = p.holdY; } // 倒れていた物を起こして持つ
       canvas.setPointerCapture(e.pointerId);
-      // 置かれている高さ（地面・天板）の水平面の上を動かす。高い物でも手元で扱える
-      // 視線がその面とほぼ平行なとき（低い視点）だけ、掴んだ点の高さの面を使う
-      let plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -p.group.position.y);
-      let gp = ray.ray.intersectPlane(plane, new THREE.Vector3());
-      if (!gp || ray.ray.direction.y > -0.12 || gp.distanceTo(view.position) > hit.distance * 3) { plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -hit.point.y); gp = hit.point.clone(); }
-      drag = { p, id: e.pointerId, plane, off: p.group.position.clone().sub(gp), wall: p.wall, woff: p.group.position.clone().sub(hit.point), moved: false };
+      if (p.type === 'wall') {
+        drag = { p, id: e.pointerId, wall: p.wall, woff: p.group.position.clone().sub(hit.point), moved: false };
+      } else {
+        // 「復元せよ」と同じ：摘んだ瞬間に正しい向きへ。カメラに正対した面の上を動かすので、
+        // どの視点からでもピースがカーソルに付いてくる。はまるかどうかは、画面上で重なっているかで決める
+        p.targetRot = p.home.rot;
+        p.rest = { pos: p.group.position.clone(), rotX: p.group.rotation.x };
+        if (p.lie) p.group.rotation.x = 0; // 倒れていた物を起こして持つ
+        const normal = view.getWorldDirection(new THREE.Vector3()).negate();
+        const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(normal, hit.point);
+        drag = { p, id: e.pointerId, plane, offset: p.group.position.clone().sub(hit.point).multiplyScalar(0.4), goal: p.group.position.clone(), magnet: false, moved: false };
+      }
       if (!blockers(p).length) showTarget(p);
       else { showBlockers(p); toast(`先に奥の「${blockers(p).map((q) => q.name).join('」「')}」を置こう（橙色に光っている場所）`, 3000); }
       controls.enabled = false;
@@ -503,12 +535,25 @@ function placeLevel(data, meta) {
       drag.moved = true;
       if (p.type !== 'wall') {
         const fp = ray.ray.intersectPlane(drag.plane, new THREE.Vector3());
-        if (!fp || fp.distanceTo(view.position) > 200) return;
-        fp.add(drag.off);
-        const m = p.r * 0.6, B = data.bounds;
-        g.position.z = THREE.MathUtils.clamp(fp.z, B.z0 + m, B.z1);
-        const hw = B.hwAt ? B.hwAt(-g.position.z) * 0.95 : Infinity;
-        g.position.x = THREE.MathUtils.clamp(fp.x, Math.max(B.x0 + m, -hw), Math.min(B.x1 - m, hw));
+        if (!fp) return;
+        const pos = fp.add(drag.offset);
+        // カメラからピース（の中心）への視線が、正しい場所の中心の近くを通っているか
+        const C = view.position;
+        const dir = pos.clone().add(p.cOff).sub(C).normalize();
+        const v = p.homeCenter.clone().sub(C);
+        const along = v.dot(dir);
+        const lineDist = v.clone().addScaledVector(dir, -along).length();
+        const was = drag.magnet;
+        drag.magnet = along > 0 && lineDist < (p.snapR ?? 0.3) * (was ? 1.4 : 1.1);
+        if (drag.magnet) {
+          drag.goal.copy(p.home.pos); // 正しい場所へ吸い付く
+          if (!was) { setTargetColor(blockers(p).length ? 0xff4a3a : 0x46e07a); sfx.rot(); }
+        } else {
+          drag.goal.copy(pos);
+          if (was) setTargetColor(0x3a9cff);
+        }
+        canvas.style.cursor = 'grabbing';
+        return;
       } else {
         const h = ray.intersectObjects(walls, false)[0];
         if (!h) return;
@@ -527,14 +572,38 @@ function placeLevel(data, meta) {
     },
     up(e) {
       if (!drag || e.pointerId !== drag.id) return;
-      const p = drag.p, moved = drag.moved;
+      const p = drag.p, moved = drag.moved, d0 = drag;
       drag = null;
       hideTarget();
       canvas.style.cursor = '';
       if (!intro && !won) controls.enabled = true;
-      if (p.type === 'floor' && !p.locked && p.baseY != null) p.group.position.y = p.baseY;
-      if (p.lie && !p.locked) { p.group.rotation.x = p.lie; p.group.position.y = p.baseY; } // 支えがないので、また倒れる
-      if (moved) { moves++; if (!check(p)) sfx[p.type === 'wall' ? 'hang' : 'drop'](); }
+      if (p.type === 'wall') { if (moved) { moves++; if (!check(p)) sfx.hang(); } return; }
+      if (!moved) { if (p.lie) p.group.rotation.x = p.rest.rotX; return; }
+      moves++;
+      const mag = d0.magnet;
+      if (mag && !blockers(p).length) { // 吸い付いた状態で離した：はめる
+        const from = p.group.position.clone();
+        p.group.position.copy(p.home.pos);
+        check(p);
+        p.snapFrom = from;
+        return;
+      }
+      if (mag) { sfx.near(); toast(`まだはまらない：先に「${blockers(p).map((q) => q.name).join('」「')}」を置こう`, 2600); }
+      // 置ける面（地面・天板）のカーソルの下に置く。範囲の外なら元の場所へ戻す
+      const r2 = pointerRay(e).ray;
+      const tp = r2.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -p.rest.pos.y), new THREE.Vector3());
+      const B = data.bounds;
+      let to = p.rest.pos.clone();
+      if (tp) {
+        const hw = B.hwAt ? B.hwAt(-tp.z) * 0.95 : Infinity;
+        if (tp.x > Math.max(B.x0, -hw) && tp.x < Math.min(B.x1, hw) && tp.z > B.z0 && tp.z < B.z1 && Math.hypot(tp.x - p.home.pos.x, tp.z - p.home.pos.z) > (p.snapR ?? 0.3) * 1.5) to = new THREE.Vector3(tp.x, p.rest.pos.y, tp.z);
+      }
+      if (p.lie) { // 支えがないので、また倒れる（天板に乗る高さに合わせる）
+        p.group.rotation.x = p.lie; p.group.position.copy(to); p.group.updateMatrixWorld(true);
+        to.y += p.lieY - new THREE.Box3().setFromObject(p.group).min.y;
+      }
+      p.recall = { from: p.group.position.clone(), to, t: 0 };
+      sfx[p.type === 'air' && !p.lie ? 'hang' : 'drop']();
     },
     key(e) {
       if (e.key === ' ') { e.preventDefault(); this.eye(); }
@@ -550,8 +619,10 @@ function placeLevel(data, meta) {
       }
       for (const o of wallItems) o.visible = wallVisible(o.userData.onWall);
       for (const p of pieces) if (p.type === 'wall') p.group.visible = wallVisible(p.wall);
+      if (drag && drag.goal) drag.p.group.position.lerp(drag.goal, 1 - Math.exp(-dt * 22));
       for (const p of pieces) {
         const g = p.group;
+        if (p.recall) { p.recall.t = Math.min(1, p.recall.t + dt * 3); g.position.lerpVectors(p.recall.from, p.recall.to, 1 - (1 - p.recall.t) ** 3); if (p.recall.t >= 1 || p.locked) p.recall = null; }
         if (p.type !== 'wall' && !intro) g.rotation.y += (p.targetRot - g.rotation.y) * Math.min(1, dt * 14);
         if (p.locked && p.snapT < 1) {
           p.snapT = Math.min(1, p.snapT + dt * 3);
