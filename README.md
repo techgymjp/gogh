@@ -69,3 +69,12 @@ python3 -m http.server 8000
 ```
 
 Three.js r170（MIT）を `vendor/` に同梱しています。
+
+## 本物の絵から起こす
+
+本物の画像があれば、その絵をそのままゲームの絵にできます（現在：《花咲くアーモンドの木の枝》）。
+
+1. 画像を `assets/real/<key>.jpg` に置く（カンニングにも使われる）
+2. `tools/split_photo.py` の `SPECS` に、背景色の範囲と、ピースに分ける多角形を書く
+3. `python3 tools/split_photo.py <key>` → `assets/photo/<key>/` に背景（前景を消して埋めたもの）とピース（透明つき）ができる
+4. `js/paintings.js` の作品に `photo: 'assets/photo/<key>'` と各ピースの奥行きを書く

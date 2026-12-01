@@ -103,7 +103,9 @@ function projAttrs(positions, vp) {
  * }
  */
 export async function buildDiorama(renderer, spec, onProgress) {
-  const [W, H] = sizePx(spec.size);
+  // 本物の絵の画像から分けた層（tools/split_photo.py で作成）があれば、それを使う
+  const meta = spec.photo ? await (await fetch(`${spec.photo}/meta.json`)).json() : null;
+  const [W, H] = meta ? [meta.W, meta.H] : sizePx(spec.size);
   const fov = spec.fov ?? 46, eyeH = spec.eyeH ?? 1.6;
   const cam = new THREE.PerspectiveCamera(fov, W / H, 0.05, 1000);
   const t = Math.tan(THREE.MathUtils.degToRad(fov / 2));
@@ -120,7 +122,7 @@ export async function buildDiorama(renderer, spec, onProgress) {
   // 奥行きは最大30に抑える（額縁の中に収まる、のぞき箱らしい奥行き）
   const far = spec.backRow ? rowDepth(spec.backRow) : Math.min(spec.far ?? 30, 30);
   const near = rowDepth(1);
-  const regions = spec.regions(W, H);
+  const regions = spec.regions ? spec.regions(W, H) : {};
   const R = rng(spec.seed ?? 7);
 
   // 層をすべて描く
@@ -130,7 +132,24 @@ export async function buildDiorama(renderer, spec, onProgress) {
     ...spec.pieces.map((p) => ({ kind: 'piece', name: p.name, draw: p.draw, def: p })),
   ];
   const painted = [];
-  for (let li = 0; li < layers.length; li++) {
+  if (meta) {
+    const loadImg = (src) => new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => rej(new Error('画像を読み込めません：' + src)); im.src = src; });
+    const toCanvas = (im) => { const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight; c.getContext('2d').drawImage(im, 0, 0); return c; };
+    onProgress?.(0.1, '本物の絵');
+    const bg = toCanvas(await loadImg(`${spec.photo}/bg.webp`));
+    painted.push({ kind: 'bg', name: '背景', canvas: bg, crop: { x: 0, y: 0, w: W, h: H }, tex: canvasTexture(bg) });
+    for (let k = 0; k < spec.pieces.length; k++) {
+      const def = spec.pieces[k], pm = meta.pieces.find((q) => q.name === def.name) ?? meta.pieces[k];
+      const c = toCanvas(await loadImg(`${spec.photo}/${pm.file}`));
+      const [x, y, w, h] = pm.crop;
+      const a = c.getContext('2d').getImageData(0, 0, w, h).data;
+      const id = new Uint8Array(W * H);
+      for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (a[(j * w + i) * 4 + 3] > 127) id[(y + j) * W + (x + i)] = 1;
+      painted.push({ kind: 'piece', name: def.name, def, canvas: c, crop: { x, y, w, h }, guide: { id, W, H }, tex: canvasTexture(c) });
+      onProgress?.(0.2 + (0.8 * (k + 1)) / spec.pieces.length, def.name);
+    }
+  }
+  for (let li = 0; li < (meta ? 0 : layers.length); li++) {
     const L = layers[li];
     const g = sketch(W, H);
     L.draw(g, R);
