@@ -8,13 +8,14 @@ import { makePieces, finishWorld, scatterFloor, skyDome, cobbleMaterial, plaster
 const CAFE_X = -4.2;   // カフェの壁（左）
 const RIGHT_X = 6.5;   // 右の家並み
 
-function cafeTable(seed) {
+function cafeTable(seed, part = 'all') {
   const g = new THREE.Group(); const R = rng(seed);
+  const T = part !== 'chairs', C = part !== 'table';
   const marble = new THREE.MeshPhysicalMaterial({ color: 0xf0ece0, roughness: 0.25, clearcoat: 0.6 });
   const iron = new THREE.MeshStandardMaterial({ color: 0x2a2a2a, roughness: 0.4, metalness: 0.6 });
-  const top = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.03, 28), marble); top.position.y = 0.74; top.castShadow = true; g.add(top);
+  if (T) { const top = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.03, 28), marble); top.position.y = 0.74; top.castShadow = true; g.add(top);
   const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.04, 0.72, 10), iron); leg.position.y = 0.36; g.add(leg);
-  const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.24, 0.04, 16), iron); foot.position.y = 0.02; g.add(foot);
+  const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.24, 0.04, 16), iron); foot.position.y = 0.02; g.add(foot); }
   const wood = new THREE.MeshStandardMaterial({ color: 0xa8703a, roughness: 0.6 });
   for (const a of [0.4, 2.6]) {
     const c = new THREE.Group(); c.position.set(Math.cos(a) * 0.6, 0, Math.sin(a) * 0.6); c.rotation.y = -a + Math.PI / 2;
@@ -22,9 +23,9 @@ function cafeTable(seed) {
     for (const [x, z] of [[-0.17, -0.17], [0.17, -0.17], [-0.17, 0.17], [0.17, 0.17]]) { const l = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.45, 6), wood); l.position.set(x, 0.22, z); c.add(l); }
     const back = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.4, 0.03), wood); back.position.set(0, 0.68, -0.19); c.add(back);
     c.traverse((o) => { if (o.isMesh) o.castShadow = true; });
-    g.add(c);
+    if (C) g.add(c);
   }
-  if (R() < 0.7) { const gl = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.03, 0.12, 10), new THREE.MeshPhysicalMaterial({ color: 0xe8f0e0, roughness: 0.05, transmission: 0.6, transparent: true, opacity: 0.6 })); gl.position.set(0.1, 0.82, 0.05); g.add(gl); }
+  if (T && R() < 0.7) { const gl = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.03, 0.12, 10), new THREE.MeshPhysicalMaterial({ color: 0xe8f0e0, roughness: 0.05, transmission: 0.6, transparent: true, opacity: 0.6 })); gl.position.set(0.1, 0.82, 0.05); g.add(gl); }
   return g;
 }
 
@@ -56,6 +57,32 @@ function facade(len, h, mat, winMat, seed, x, faceDir) {
   return g;
 }
 
+let blue = null, winMat = null;
+function awning() {
+  const g = new THREE.Group();
+  const awnMat = new THREE.MeshStandardMaterial({ color: 0xf0c030, roughness: 0.8, side: THREE.DoubleSide, emissive: 0x806010, emissiveIntensity: 0.45 });
+  const awn = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.08, 13), awnMat); awn.position.set(CAFE_X + 1.6, 3.9, -6.5); awn.rotation.z = -0.22; awn.castShadow = true; g.add(awn);
+  const valance = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.5, 13), awnMat); valance.position.set(CAFE_X + 3.25, 3.3, -6.5); g.add(valance);
+  return g;
+}
+function terraceFloor() {
+  const g = new THREE.Group();
+  const terrace = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.12, 13), woodMaterial('#e09a3a', '#b0682a', 255, 3, 1, 6)); terrace.position.set(CAFE_X + 1.6, 0.06, -6.5); terrace.receiveShadow = true; g.add(terrace);
+  return g;
+}
+function lantern() {
+  const g = new THREE.Group();
+  const lan = glowSprite(0xffe080, 2.6, 1); lan.position.set(CAFE_X + 0.6, 3.1, -2.4); g.add(lan);
+  const lanBody = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.1, 0.4, 6), new THREE.MeshStandardMaterial({ color: 0xffe090, emissive: 0xffc040, emissiveIntensity: 2 })); lanBody.position.copy(lan.position); g.add(lanBody);
+  return g;
+}
+function endBuilding() {
+  const g = new THREE.Group();
+  const end = new THREE.Mesh(new THREE.PlaneGeometry(14, 14), blue); end.position.set(1, 7, -31); g.add(end);
+  for (let k = 0; k < 6; k++) { const w = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 1.2), winMat); w.position.set(-3 + k * 1.6, 2 + (k % 2) * 2.4, -30.98); g.add(w); }
+  return g;
+}
+
 function makeLand() {
   const g = new THREE.Group();
   g.add(skyDome([[0, '#0c1850'], [0.3, '#16287a'], [0.5, '#2a46a0'], [1, '#101830']], 251, {}));
@@ -70,21 +97,12 @@ function makeLand() {
   yellow.emissive = new THREE.Color(0x6a4a10); yellow.emissiveIntensity = 0.35;
   const cafe = new THREE.Mesh(new THREE.PlaneGeometry(30, 11), yellow); cafe.rotation.y = Math.PI / 2; cafe.position.set(CAFE_X, 5.5, -11); cafe.receiveShadow = true; g.add(cafe);
   for (let k = 0; k < 4; k++) { const d = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 2.4), new THREE.MeshStandardMaterial({ color: 0xe8a030, emissive: 0xc07010, emissiveIntensity: 0.8 })); d.rotation.y = Math.PI / 2; d.position.set(CAFE_X + 0.02, 1.2, -1 - k * 3.2); g.add(d); }
-  const awnMat = new THREE.MeshStandardMaterial({ color: 0xf0c030, roughness: 0.8, side: THREE.DoubleSide, emissive: 0x806010, emissiveIntensity: 0.45 });
-  const awn = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.08, 13), awnMat); awn.position.set(CAFE_X + 1.6, 3.9, -6.5); awn.rotation.z = -0.22; awn.castShadow = true; g.add(awn);
-  const valance = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.5, 13), awnMat); valance.position.set(CAFE_X + 3.25, 3.3, -6.5); g.add(valance);
-  const terrace = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.12, 13), woodMaterial('#e09a3a', '#b0682a', 255, 3, 1, 6)); terrace.position.set(CAFE_X + 1.6, 0.06, -6.5); terrace.receiveShadow = true; g.add(terrace);
-  // 壁のランタン
-  const lan = glowSprite(0xffe080, 2.6, 1); lan.position.set(CAFE_X + 0.6, 3.1, -2.4); g.add(lan);
-  const lanBody = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.1, 0.4, 6), new THREE.MeshStandardMaterial({ color: 0xffe090, emissive: 0xffc040, emissiveIntensity: 2 })); lanBody.position.copy(lan.position); g.add(lanBody);
   // テラスを照らす暖かい光
   for (const z of [-2.5, -6.5, -10.5]) { const l = new THREE.PointLight(0xffc860, 18, 12, 2); l.position.set(CAFE_X + 1.6, 3.1, z); l.castShadow = z === -6.5; g.add(l); }
   // 右の家並み（夜の青）と、通りの奥の家
-  const blue = plasterMaterial([[0, '#1e2a52'], [0.5, '#2a3a66'], [1, '#3a4a7a']], 256, 5, 2, { cracks: 2 });
-  const winMat = new THREE.MeshStandardMaterial({ color: 0xf8c050, emissive: 0xf0a030, emissiveIntensity: 1.2 });
+  blue = plasterMaterial([[0, '#1e2a52'], [0.5, '#2a3a66'], [1, '#3a4a7a']], 256, 5, 2, { cracks: 2 });
+  winMat = new THREE.MeshStandardMaterial({ color: 0xf8c050, emissive: 0xf0a030, emissiveIntensity: 1.2 });
   g.add(facade(34, 12, blue, winMat, 257, RIGHT_X, -1));
-  const end = new THREE.Mesh(new THREE.PlaneGeometry(14, 14), blue); end.position.set(1, 7, -31); g.add(end);
-  for (let k = 0; k < 6; k++) { const w = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 1.2), winMat); w.position.set(-3 + k * 1.6, 2 + (k % 2) * 2.4, -30.98); g.add(w); }
   const shop = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 2.6), winMat); shop.rotation.y = -Math.PI / 2; shop.position.set(RIGHT_X - 0.02, 1.4, -9); g.add(shop);
   return g;
 }
@@ -98,11 +116,18 @@ export async function buildWorldCafeTerrace(renderer) {
   const moon = new THREE.DirectionalLight(0x8aa0ff, 0.8); moon.position.set(15, 25, 10); moon.target.position.set(0, 0, -8); root.add(moon, moon.target);
 
   const defs = [
-    { name: '手前のテーブル', make: () => cafeTable(261), type: 'floor', pos: [-2.6, 0.12, -2.2], rot: 0.3, r: 0.7, snapR: 0.6, scatterY: 0 },
-    { name: '中ほどのテーブル', make: () => cafeTable(262), type: 'floor', pos: [-2.0, 0.12, -5.4], rot: -0.4, r: 0.7, snapR: 0.6, scatterY: 0 },
-    { name: '奥のテーブル', make: () => cafeTable(263), type: 'floor', pos: [-2.8, 0.12, -9.2], rot: 0.8, r: 0.7, snapR: 0.6, scatterY: 0 },
-    { name: '給仕', make: () => personFigure(['#f2eee4', '#2a2a30'], 1.72, {}), type: 'floor', pos: [-1.6, 0.12, -7.2], rot: 0.4, r: 0.4, snapR: 0.6, scatterY: 0 },
-    { name: '道ゆく人々', make: () => { const g = new THREE.Group(); const a = personFigure(['#3a3048', '#24202e'], 1.75, { hat: '#1e1a24' }); g.add(a); const b = personFigure(['#6a3a3a', '#4a2a2a'], 1.62, { skirt: true }); b.position.set(0.6, 0, 0.3); g.add(b); const c = personFigure(['#2a3a5a', '#1e2a3a'], 1.7); c.position.set(1.6, 0, -0.6); g.add(c); return g; }, type: 'floor', pos: [2.6, 0, -13], rot: 0, r: 1.0, snapR: 0.9 },
+    { name: '日よけ', make: () => awning(), type: 'floor', pos: [0, 0, 0], rot: 0, r: 2, snapR: 1.4, recenter: true },
+    { name: 'テラスの床', make: () => terraceFloor(), type: 'floor', pos: [0, 0, 0], rot: 0, r: 2, snapR: 1.2, recenter: true },
+    { name: 'ランタン', make: () => lantern(), type: 'floor', pos: [0, 0, 0], rot: 0, r: 0.6, snapR: 0.8, recenter: true },
+    { name: '通りの奥の建物', make: () => endBuilding(), type: 'floor', pos: [0, 0, 0], rot: 0, r: 4, snapR: 2.4, recenter: true },
+    ...[['手前', 261, [-2.6, 0.12, -2.2], 0.3], ['中ほど', 262, [-2.0, 0.12, -5.4], -0.4], ['奥', 263, [-2.8, 0.12, -9.2], 0.8]].flatMap(([n, sd, pos, rot]) => [
+      { name: `${n}のテーブル`, make: () => cafeTable(sd, 'table'), type: 'floor', pos, rot, r: 0.5, snapR: 0.6, scatterY: 0, needs: ['テラスの床'] },
+      { name: `${n}の椅子`, make: () => cafeTable(sd, 'chairs'), type: 'floor', pos, rot, r: 0.7, snapR: 0.6, scatterY: 0, needs: ['テラスの床'] },
+    ]),
+    { name: '給仕', make: () => personFigure(['#f2eee4', '#2a2a30'], 1.72, {}), type: 'floor', pos: [-1.6, 0.12, -7.2], rot: 0.4, r: 0.4, snapR: 0.6, scatterY: 0, needs: ['テラスの床'] },
+    { name: '帽子の紳士', make: () => personFigure(['#3a3048', '#24202e'], 1.75, { hat: '#1e1a24' }), type: 'floor', pos: [2.6, 0, -13], rot: 0, r: 0.4, snapR: 0.7 },
+    { name: '赤い服の婦人', make: () => personFigure(['#6a3a3a', '#4a2a2a'], 1.62, { skirt: true }), type: 'floor', pos: [3.2, 0, -12.7], rot: 0, r: 0.4, snapR: 0.7 },
+    { name: '青い服の男', make: () => personFigure(['#2a3a5a', '#1e2a3a'], 1.7), type: 'floor', pos: [4.2, 0, -13.6], rot: 0, r: 0.4, snapR: 0.7 },
     { name: '馬車', make: () => carriage(), type: 'floor', pos: [3.8, 0, -21], rot: 0.2, r: 1.4, snapR: 1.2 },
     { name: '右の木', make: () => { const g = new THREE.Group(); const t = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.22, 4, 8), new THREE.MeshStandardMaterial({ color: 0x3a2e24 })); t.position.y = 2; t.castShadow = true; g.add(t); const f = foliage([[0, '#1a3a2a'], [0.5, '#2a5a3a'], [1, '#4a7a4a']], 8, 3.2, 3.2, 0.8, 1.3, 264); f.position.y = 2.6; g.add(f); return g; }, type: 'floor', pos: [5.4, 0, 1.2], rot: 0, r: 1.6, snapR: 1.2 },
   ];
@@ -117,7 +142,7 @@ export async function buildWorldCafeTerrace(renderer) {
     kind: 'place', free: true, realistic: true, night: true, root, cam, pieces, preview,
     bounds: { x0: CAFE_X + 0.4, x1: RIGHT_X - 0.4, z0: -28, z1: 6 },
     walls: [], wallItems: [],
-    scatter: (ps, seed) => scatterFloor(ps, seed, { x0: 0, x1: 5.6, z0: -12, zMax: 4, gap: 1.6, minHome: 2.5 }),
+    scatter: (ps, seed) => scatterFloor(ps, seed, { x0: -3.5, x1: 5.8, z0: -16, zMax: 5, gap: 1.0, minHome: 2.2 }),
     aspect: 65.3 / 80.7, bg: 0x16287a, lift: 1, pivotDist: 8,
     camBox: { x0: CAFE_X + 0.4, x1: RIGHT_X - 0.4, y0: 1.2, y1: 6.5, z0: -28, z1: 14 },
     freeTarget: new THREE.Vector3(0.5, 1, -6), playOffset: new THREE.Vector3(1.2, 4.5, 12), freeMaxDist: 26,
