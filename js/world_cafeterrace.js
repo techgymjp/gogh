@@ -823,6 +823,7 @@ export async function buildWorldCafeTerrace(renderer) {
   makeMats();
   const root = new THREE.Group();
   root.add(makeLand());
+  root.add(endBuilding()); // 通りの奥の建物は大きすぎて狭い通りに散らせないので、動かない背景にする
   root.add(new THREE.HemisphereLight(0x3a4e98, 0x1a1814, 0.75));
   const moon = new THREE.DirectionalLight(0x7088d0, 0.55); moon.position.set(15, 25, 10); moon.target.position.set(0, 0, -8); root.add(moon, moon.target);
 
@@ -831,7 +832,6 @@ export async function buildWorldCafeTerrace(renderer) {
     { name: '日よけ', make: () => awning(), type: 'floor', pos: [0, 0, 0], rot: 0, r: 2, snapR: 1.4, recenter: true },
     { name: 'テラスの床', make: () => terraceFloor(), type: 'floor', pos: [0, 0, 0], rot: 0, r: 2, snapR: 1.2, recenter: true },
     { name: 'ランタン', make: () => lantern(), type: 'floor', pos: [0, 0, 0], rot: 0, r: 0.6, snapR: 0.8, recenter: true },
-    { name: '通りの奥の建物', make: () => endBuilding(), type: 'floor', pos: [0, 0, 0], rot: 0, r: 4, snapR: 2.4, recenter: true },
     ...[['手前', 261, [-2.5, ty, -2.4], 0.3], ['中ほど', 262, [-2.3, ty, -6.0], -0.4], ['奥', 263, [-2.6, ty, -9.8], 0.8]].flatMap(([n, sd, pos, rot]) => [
       { name: `${n}のテーブル`, make: () => cafeTable(sd), type: 'floor', pos, rot, r: 0.5, snapR: 0.6, scatterY: 0, needs: ['テラスの床'] },
       { name: `${n}の椅子`, make: () => chairs(sd), type: 'floor', pos, rot, r: 0.7, snapR: 0.6, scatterY: 0, needs: ['テラスの床'] },

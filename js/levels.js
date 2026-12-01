@@ -15,7 +15,7 @@ export const LEVELS = [
     real: { files: ['Wheat-Field-with-Cypresses-(1889)-Vincent-van-Gogh-Met.jpg'], search: 'Van Gogh Wheat Field with Cypresses 1889 Metropolitan' } },
   { key: 'rhone', type: 'world', pieces: 12, title: 'ローヌ川の星月夜', year: 1888, size: [72.5, 92], museum: 'オルセー美術館（パリ）', music: 'night',
     real: { files: ['Starry_Night_Over_the_Rhone.jpg'], search: 'Van Gogh Starry Night Over the Rhone' } },
-  { key: 'cafeterrace', type: 'world', pieces: 16, title: '夜のカフェテラス', year: 1888, size: [80.7, 65.3], museum: 'クレラー＝ミュラー美術館（オッテルロー）', music: 'night',
+  { key: 'cafeterrace', type: 'world', pieces: 15, title: '夜のカフェテラス', year: 1888, size: [80.7, 65.3], museum: 'クレラー＝ミュラー美術館（オッテルロー）', music: 'night',
     real: { files: ['Vincent_Willem_van_Gogh_015.jpg'], search: 'Van Gogh Cafe Terrace at Night 1888' } },
   { key: 'nightcafe', type: 'world', pieces: 16, title: '夜のカフェ', year: 1888, size: [72.4, 92.1], museum: 'イェール大学美術館（ニューヘイヴン）', music: 'night',
     real: { files: ['Vincent_Willem_van_Gogh_076.jpg'], search: 'Van Gogh The Night Cafe 1888 Yale' } },
