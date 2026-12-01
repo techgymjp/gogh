@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { buildBedroom, scatter, setWallPose as setWallPoseOld, PW, PH } from './bedroom.js';
 import { paintStarry, buildStarry, SW, SH } from './starry.js';
 import { sound } from './audio.js';
@@ -120,6 +121,18 @@ function frameFov(painterFov) {
 }
 const showFrame = (on) => $('frame').classList.toggle('hidden', !on);
 
+/* ---------- 写実的な見え方：部屋の照り返し・フィルムのような階調・柔らかい影 ---------- */
+let envTex = null;
+function setRealistic(on) {
+  if (on && !envTex) { const pm = new THREE.PMREMGenerator(renderer); envTex = pm.fromScene(new RoomEnvironment(), 0.04).texture; pm.dispose(); }
+  renderer.toneMapping = on ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping;
+  renderer.toneMappingExposure = on ? 1.05 : 1;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = on ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+  scene.environment = on ? envTex : null;
+  scene.environmentIntensity = 0.45;
+}
+
 /* ---------- カメラ移動のアニメーション ---------- */
 let tween = null;
 /** 視点を回したあとの惰性を消す（カメラを動かしたあとに勝手に流れないように） */
@@ -201,7 +214,7 @@ function placeLevel(data, meta) {
   const outro = pieces.map((p) => ({ p, pos: p.group.position.clone(), quat: p.group.quaternion.clone(), wall: p.wall, rot: p.group.rotation.y, landed: false }));
   pieces.forEach((p) => {
     if (p.type === 'wall') setWallPose(p, p.home.wall, [p.home.pos.x, p.home.pos.y, p.home.pos.z]);
-    else { p.group.position.copy(p.home.pos); p.group.rotation.y = p.home.rot; }
+    else { p.group.position.copy(p.home.pos); p.group.rotation.set(0, p.home.rot, 0); }
     p.group.updateMatrixWorld(true);
     p.targetRot = p.home.rot; p.homeQuat = p.group.quaternion.clone();
     p.group.userData.hl.value = 0; p.group.userData.glow.value = 0;
@@ -223,6 +236,7 @@ function placeLevel(data, meta) {
   // 現実に再現した世界（free）：額縁なし。部屋の中を自由に見回す。「画家の目」で絵と同じ構図に
   const free = !!data.free;
   renderer.outputColorSpace = free ? THREE.SRGBColorSpace : THREE.LinearSRGBColorSpace;
+  setRealistic(!!data.realistic);
   if (free) {
     pivot.copy(data.freeTarget);
     playPos.copy(pivot).add(data.playOffset ?? new THREE.Vector3(0.9, 0.85, 1.9));
@@ -247,6 +261,9 @@ function placeLevel(data, meta) {
       const r = Math.max(sz.x, sz.z) / 2;
       box.expandByPoint(o.pos.clone().add(new THREE.Vector3(-r, 0, -r)));
       box.expandByPoint(o.pos.clone().add(new THREE.Vector3(r, sz.y, r)));
+      // 運び先（正解の場所）も画面に入れる
+      box.expandByPoint(o.p.home.pos.clone().add(new THREE.Vector3(-r, 0, -r)));
+      box.expandByPoint(o.p.home.pos.clone().add(new THREE.Vector3(r, sz.y, r)));
     }
     const sph = box.getBoundingSphere(new THREE.Sphere());
     const dir = (data.playOffset ?? new THREE.Vector3(0.9, 0.85, 1.9)).clone().normalize();
@@ -384,28 +401,43 @@ function placeLevel(data, meta) {
     toast(free ? '画家の目：ゴッホが描いたのと同じ構図で見えます' : '画家の目：ここからだけ、絵が正しく見える', 2200);
   }
 
+  /** そのピースの本来の場所に、半透明の影（ゴースト）を作る */
+  function ghostOf(p, color, opacity) {
+    const g = new THREE.Group();
+    const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending });
+    const homeQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, p.home.rot, 0));
+    const home = new THREE.Matrix4().compose(p.home.pos, homeQ, new THREE.Vector3(1, 1, 1));
+    if (p.type === 'wall') { const tmp = { type: 'wall', group: new THREE.Group() }; setWallPose(tmp, p.home.wall, [p.home.pos.x, p.home.pos.y, p.home.pos.z]); tmp.group.updateMatrix(); home.copy(tmp.group.matrix); }
+    p.group.updateMatrixWorld(true);
+    const inv = new THREE.Matrix4().copy(p.group.matrixWorld).invert();
+    p.group.traverse((m) => {
+      if (!m.isMesh) return;
+      const gm = new THREE.Mesh(m.geometry, mat);
+      gm.matrixAutoUpdate = false;
+      // ピースの中での相対姿勢を保ったまま、元の姿勢へ（倒れていても、起きた姿で）
+      const rel = new THREE.Matrix4().copy(inv).multiply(m.matrixWorld);
+      if (p.lie) { const e = new THREE.Euler().setFromQuaternion(p.group.quaternion, 'YXZ'); if (Math.abs(e.x) > 0.01) rel.premultiply(new THREE.Matrix4().makeRotationX(e.x)); }
+      gm.matrix.multiplyMatrices(home, rel);
+      g.add(gm);
+    });
+    g.userData.t = 0; g.userData.mat = mat;
+    scene.add(g);
+    return g;
+  }
+  // 摘んでいる間、正解の場所を青く光らせる
+  let target = null;
+  function showTarget(p) { hideTarget(); target = new THREE.Group(); target.add(ghostOf(p, 0x3a9cff, 0.4)); scene.add(target); target.userData.mats = target.children.map((c) => c.userData.mat); }
+  // 先に置く物が残っているときは、その物の場所を橙色で光らせる
+  function showBlockers(p) { hideTarget(); target = new THREE.Group(); for (const q of blockers(p)) target.add(ghostOf(q, 0xff9a3a, 0.35)); scene.add(target); target.userData.mats = target.children.map((c) => c.userData.mat); }
+  function hideTarget() { if (target) { target.children.forEach((c) => scene.remove(c)); scene.remove(target); target = null; } }
+
   function hint() {
     const all = pieces.filter((p) => !p.locked);
     const rest = all.filter((p) => !blockers(p).length);
     if (!rest.length || ghost) return;
     const p = rest[(Math.random() * rest.length) | 0];
     hints++;
-    ghost = new THREE.Group();
-    const mat = new THREE.MeshBasicMaterial({ color: 0xffd36a, transparent: true, opacity: 0.4, depthWrite: false });
-    p.group.traverse((m) => {
-      if (!m.isMesh) return;
-      const gm = new THREE.Mesh(m.geometry, mat);
-      m.updateWorldMatrix(true, false);
-      gm.matrixAutoUpdate = false;
-      // ピースの中での相対姿勢を保ったまま、元の姿勢へ
-      const rel = new THREE.Matrix4().copy(p.group.matrixWorld).invert().multiply(m.matrixWorld);
-      const home = new THREE.Matrix4().compose(p.home.pos, new THREE.Quaternion().setFromEuler(new THREE.Euler(0, p.home.rot, 0)), new THREE.Vector3(1, 1, 1));
-      if (p.type === 'wall') { const tmp = { type: 'wall', group: new THREE.Group() }; setWallPose(tmp, p.home.wall, [p.home.pos.x, p.home.pos.y, p.home.pos.z]); tmp.group.updateMatrix(); home.copy(tmp.group.matrix); }
-      gm.matrix.multiplyMatrices(home, rel);
-      ghost.add(gm);
-    });
-    ghost.userData.t = 0; ghost.userData.mat = mat;
-    scene.add(ghost);
+    ghost = ghostOf(p, 0xffd36a, 0.4);
     select(p);
     sfx.hint();
     toast(`ヒント：「${p.name}」の本来の場所が光っています`);
@@ -448,9 +480,14 @@ function placeLevel(data, meta) {
       if (p.type === 'floor') { p.baseY = p.group.position.y; p.group.position.y += 0.06; } // 今の高さから少し持ち上げる
       if (p.lie) { p.baseY = p.group.position.y; p.group.rotation.x = 0; p.group.position.y = p.holdY; } // 倒れていた物を起こして持つ
       canvas.setPointerCapture(e.pointerId);
-      // 掴んだ点の高さの水平面の上を動かす：掴んだ点がいつもカーソルの下についてくる
-      const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -hit.point.y);
-      drag = { p, id: e.pointerId, plane, off: p.group.position.clone().sub(hit.point), wall: p.wall, woff: p.group.position.clone().sub(hit.point), moved: false };
+      // 置かれている高さ（地面・天板）の水平面の上を動かす。高い物でも手元で扱える
+      // 視線がその面とほぼ平行なとき（低い視点）だけ、掴んだ点の高さの面を使う
+      let plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -p.group.position.y);
+      let gp = ray.ray.intersectPlane(plane, new THREE.Vector3());
+      if (!gp || ray.ray.direction.y > -0.12 || gp.distanceTo(view.position) > hit.distance * 3) { plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -hit.point.y); gp = hit.point.clone(); }
+      drag = { p, id: e.pointerId, plane, off: p.group.position.clone().sub(gp), wall: p.wall, woff: p.group.position.clone().sub(hit.point), moved: false };
+      if (!blockers(p).length) showTarget(p);
+      else { showBlockers(p); toast(`先に奥の「${blockers(p).map((q) => q.name).join('」「')}」を置こう（橙色に光っている場所）`, 3000); }
       controls.enabled = false;
     },
     move(e) {
@@ -486,12 +523,13 @@ function placeLevel(data, meta) {
       }
       canvas.style.cursor = 'grabbing';
       // 正しい場所に近づいたら、その場でピタッとはまる
-      if (check(p)) { moves++; drag = null; canvas.style.cursor = ''; if (!intro && !won) controls.enabled = true; }
+      if (check(p)) { moves++; drag = null; hideTarget(); canvas.style.cursor = ''; if (!intro && !won) controls.enabled = true; }
     },
     up(e) {
       if (!drag || e.pointerId !== drag.id) return;
       const p = drag.p, moved = drag.moved;
       drag = null;
+      hideTarget();
       canvas.style.cursor = '';
       if (!intro && !won) controls.enabled = true;
       if (p.type === 'floor' && !p.locked && p.baseY != null) p.group.position.y = p.baseY;
@@ -524,13 +562,14 @@ function placeLevel(data, meta) {
         if (gl.value > 0) gl.value = Math.max(0, gl.value - dt * 1.2);
       }
       if (sel) sel.group.userData.hl.value = 0.7 + 0.3 * Math.sin(t * 6);
+      if (target) target.userData.mats.forEach((mm) => { mm.opacity = 0.28 + 0.18 * Math.sin(t * 6); });
       if (ghost) {
         ghost.userData.t += dt;
         ghost.userData.mat.opacity = 0.45 * (0.6 + 0.4 * Math.sin(ghost.userData.t * 8)) * Math.max(0, 1 - ghost.userData.t / 3);
         if (ghost.userData.t > 3) { scene.remove(ghost); ghost = null; }
       }
     },
-    exit() { sound.clock(false); select(null); showFrame(false); if (ghost) scene.remove(ghost); ghost = null; scene.remove(root); },
+    exit() { sound.clock(false); hideTarget(); select(null); showFrame(false); if (ghost) scene.remove(ghost); ghost = null; scene.remove(root); },
   };
 }
 
@@ -548,6 +587,7 @@ async function loadStarry() {
 }
 
 function starryLevel(painted, meta) {
+  setRealistic(false);
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
   const S = buildStarry(painted, (Math.random() * 1e9) | 0);
   scene = new THREE.Scene();

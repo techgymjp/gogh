@@ -173,3 +173,110 @@ export function scatterFloor(pieces, seed, room) {
     }
   }
 }
+
+/* =========================================================
+ * 写実的な質感（筆跡ではなく、現実の素材らしいムラ・凹凸・木目）
+ * ========================================================= */
+
+/** 多重のなめらかなノイズ（0〜1のグレー）。canvas の拡大補間で高速に作る */
+export function noiseCanvas(size, seed, octaves = [[4, 0.5], [8, 0.25], [16, 0.13], [32, 0.07], [64, 0.05]], tileable = true) {
+  const R = rng(seed);
+  const [c, x] = cnv(size, size);
+  x.fillStyle = '#808080'; x.fillRect(0, 0, size, size);
+  for (const [n, w] of octaves) {
+    const [s, sx] = cnv(n + (tileable ? 1 : 0), n + (tileable ? 1 : 0));
+    const im = sx.createImageData(s.width, s.height);
+    const vals = [];
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) vals.push(R() * 255);
+    for (let j = 0; j < s.height; j++) for (let i = 0; i < s.width; i++) {
+      const v = vals[(j % n) * n + (i % n)], k = (j * s.width + i) * 4;
+      im.data[k] = im.data[k + 1] = im.data[k + 2] = v; im.data[k + 3] = 255;
+    }
+    sx.putImageData(im, 0, 0);
+    x.globalAlpha = w * 1.6; x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high';
+    const scale = size / n;
+    x.filter = `blur(${scale * 0.45}px)`; // 格子の跡を消してなめらかに
+    for (const [dx, dy] of [[0, 0], [-size, 0], [0, -size], [-size, -size], [size, 0], [0, size]]) x.drawImage(s, 0, 0, s.width, s.height, dx - scale / 2, dy - scale / 2, s.width * scale, s.height * scale);
+    x.filter = 'none';
+  }
+  x.globalAlpha = 1;
+  return c;
+}
+
+/** グレーの canvas を、色の段階（[[0..1, '#rrggbb'], ...]）で塗る */
+export function colorize(gray, stops) {
+  const w = gray.width, h = gray.height;
+  const src = gray.getContext('2d').getImageData(0, 0, w, h).data;
+  const [c, x] = cnv(w, h); const im = x.createImageData(w, h);
+  const cs = stops.map(([t, col]) => [t, new THREE.Color(col)]);
+  for (let i = 0; i < w * h; i++) {
+    const v = src[i * 4] / 255;
+    let k = 0; while (k < cs.length - 2 && v > cs[k + 1][0]) k++;
+    const [t0, c0] = cs[k], [t1, c1] = cs[k + 1];
+    const f = Math.min(1, Math.max(0, (v - t0) / (t1 - t0 || 1)));
+    im.data[i * 4] = (c0.r + (c1.r - c0.r) * f) * 255;
+    im.data[i * 4 + 1] = (c0.g + (c1.g - c0.g) * f) * 255;
+    im.data[i * 4 + 2] = (c0.b + (c1.b - c0.b) * f) * 255;
+    im.data[i * 4 + 3] = 255;
+  }
+  x.putImageData(im, 0, 0);
+  return c;
+}
+
+/** 高さ（グレー）から法線マップ */
+export function normalMap(gray, strength = 2, rx = 1, ry = 1) {
+  const w = gray.width, h = gray.height;
+  const s = gray.getContext('2d').getImageData(0, 0, w, h).data;
+  const [c, x] = cnv(w, h); const im = x.createImageData(w, h);
+  const H = (i, j) => s[(((j + h) % h) * w + ((i + w) % w)) * 4] / 255;
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    const dx = (H(i + 1, j) - H(i - 1, j)) * strength, dy = (H(i, j + 1) - H(i, j - 1)) * strength;
+    const n = new THREE.Vector3(-dx, dy, 1).normalize(), k = (j * w + i) * 4;
+    im.data[k] = (n.x * 0.5 + 0.5) * 255; im.data[k + 1] = (n.y * 0.5 + 0.5) * 255; im.data[k + 2] = (n.z * 0.5 + 0.5) * 255; im.data[k + 3] = 255;
+  }
+  x.putImageData(im, 0, 0);
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); t.colorSpace = THREE.NoColorSpace; t.anisotropy = 8;
+  return t;
+}
+
+/** 漆喰の壁：ムラ・小さなひび・下の方のくすみ */
+export function plasterMaterial(stops, seed, rx = 1, ry = 1, opt = {}) {
+  const g = noiseCanvas(512, seed);
+  const col = colorize(g, stops);
+  const x = col.getContext('2d'); const R = rng(seed + 7);
+  // 細かい斑点（漆喰の粒）
+  for (let k = 0; k < 9000; k++) { x.fillStyle = R() < 0.5 ? 'rgba(255,255,240,0.10)' : 'rgba(80,60,20,0.08)'; x.fillRect(R() * 512, R() * 512, 1 + R() * 2, 1 + R() * 2); }
+  // ひび
+  x.strokeStyle = 'rgba(90,70,30,0.25)'; x.lineWidth = 0.8;
+  for (let k = 0; k < (opt.cracks ?? 7); k++) { let px = R() * 512, py = R() * 512; x.beginPath(); x.moveTo(px, py); for (let s = 0; s < 14; s++) { px += (R() - 0.5) * 22; py += R() * 14; x.lineTo(px, py); } x.stroke(); }
+  const fine = noiseCanvas(512, seed + 3, [[64, 0.4], [128, 0.3], [256, 0.3]]);
+  return new THREE.MeshStandardMaterial({ map: tex(col, rx, ry), normalMap: normalMap(fine, 1.2, rx, ry), roughness: 0.92, metalness: 0 });
+}
+
+/** 木の板：木目（ゆがんだ年輪の縞）・板の継ぎ目・ニス */
+export function woodMaterial(light, dark, seed, rx = 1, ry = 1, planks = 4, opt = {}) {
+  const N = 512; const R = rng(seed);
+  const warp = noiseCanvas(N, seed + 1, [[3, 0.6], [8, 0.3], [24, 0.1]]).getContext('2d').getImageData(0, 0, N, N).data;
+  const [c, x] = cnv(N, N); const im = x.createImageData(N, N);
+  const [hc, hx] = cnv(N, N); const him = hx.createImageData(N, N);
+  const L = new THREE.Color(light), D = new THREE.Color(dark);
+  const offs = Array.from({ length: planks }, () => R() * 100), tones = Array.from({ length: planks }, () => 0.85 + R() * 0.3);
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const p = Math.floor((j / N) * planks), w = warp[(j * N + i) * 4] / 255;
+    const ring = Math.sin((j / N) * planks * 5 + w * 14 + offs[p] + Math.sin(i * 0.006 + offs[p]) * 2.5);
+    const fine = Math.sin(i * 0.35 + j * 0.9 + w * 40) * 0.05;
+    let t = Math.pow((ring + 1) / 2, 3) * 0.6 + fine + w * 0.25;
+    const seam = (j % (N / planks)) < 2 ? 0.55 : 1;
+    const k = (j * N + i) * 4, tone = tones[p];
+    im.data[k] = Math.min(255, (L.r + (D.r - L.r) * t) * 255 * tone * seam);
+    im.data[k + 1] = Math.min(255, (L.g + (D.g - L.g) * t) * 255 * tone * seam);
+    im.data[k + 2] = Math.min(255, (L.b + (D.b - L.b) * t) * 255 * tone * seam);
+    im.data[k + 3] = 255;
+    const hgt = seam < 1 ? 0 : 128 + ring * 10 + fine * 40;
+    him.data[k] = him.data[k + 1] = him.data[k + 2] = hgt; him.data[k + 3] = 255;
+  }
+  x.putImageData(im, 0, 0); hx.putImageData(him, 0, 0);
+  // 使い込んだ傷とくすみ
+  for (let k = 0; k < 160; k++) { x.strokeStyle = 'rgba(60,35,10,0.12)'; x.lineWidth = 0.7; const px = R() * N, py = R() * N; x.beginPath(); x.moveTo(px, py); x.lineTo(px + 10 + R() * 40, py + (R() - 0.5) * 3); x.stroke(); }
+  return new THREE.MeshPhysicalMaterial({ map: tex(c, rx, ry), normalMap: normalMap(hc, 1.5, rx, ry), roughness: opt.roughness ?? 0.42, clearcoat: opt.clearcoat ?? 0.35, clearcoatRoughness: 0.4 });
+}

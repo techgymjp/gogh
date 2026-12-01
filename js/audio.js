@@ -1,5 +1,5 @@
 // サウンド：すべて Web Audio で合成（音声ファイルなし）。
-// 昼＝プロヴァンスのミュゼット・ワルツ（アコーディオン＋ガルーベ風の笛＋タンブーラン）と蝉しぐれ
+// 昼＝プロヴァンスのミュゼット・ワルツ（アコーディオン＋ガルーベ風の笛＋タンブーラン）
 // 夜＝同じ旋律のゆるやかな変奏（笛＋ハープ）と鈴虫・夜風
 
 const mtof = (m) => 440 * 2 ** ((m - 69) / 12);
@@ -154,7 +154,7 @@ class Sound {
     const tr = { name, bus, nodes: [], beat: 0, next: now + 0.3, pass: 0 };
     tr.bpm = name === 'night' ? 76 : 138;
     tr.music = c.createGain(); tr.music.gain.value = name === 'menu' ? 0.32 : 0.42; tr.music.connect(bus);
-    if (name === 'night') this.nightAmbience(tr); else this.dayAmbience(tr);
+    if (name === 'night') this.nightAmbience(tr); // 昼は音楽だけ
     tr.timer = setInterval(() => this.schedule(tr), 40);
     this.track = tr;
     this.prox = null;
@@ -217,24 +217,6 @@ class Sound {
       const tt = t + i * 0.07;
       g.gain.setValueAtTime(0.0001, tt); g.gain.linearRampToValueAtTime(0.012, tt + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, tt + 0.045);
       this.osc('sine', f, tt, 0.05, g);
-    }
-  }
-
-  dayAmbience(tr) {
-    // 蝉しぐれ：帯域ノイズを速い脈動と、ゆっくりした波で揺らす
-    const c = this.ctx, now = c.currentTime;
-    const amb = c.createGain(); amb.gain.value = tr.name === 'menu' ? 0.03 : 0.05; amb.connect(tr.bus);
-    for (const [f, rate, swell] of [[5200, 34, 0.07], [6400, 41, 0.11], [4600, 29, 0.05]]) {
-      const src = c.createBufferSource(); src.buffer = this.noise; src.loop = true;
-      const bp = this.filter('bandpass', f, 7);
-      const pulse = c.createGain(); pulse.gain.value = 0.5;
-      const lfo = c.createOscillator(); lfo.type = 'square'; lfo.frequency.value = rate;
-      const ld = c.createGain(); ld.gain.value = 0.5; lfo.connect(ld).connect(pulse.gain);
-      const sw = c.createGain(); sw.gain.value = 0.5;
-      const sl = c.createOscillator(); sl.frequency.value = swell;
-      const sd = c.createGain(); sd.gain.value = 0.5; sl.connect(sd).connect(sw.gain);
-      src.connect(bp).connect(pulse).connect(sw).connect(amb);
-      for (const n of [src, lfo, sl]) { n.start(now); tr.nodes.push(n); }
     }
   }
 
