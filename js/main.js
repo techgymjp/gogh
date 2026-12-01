@@ -282,7 +282,7 @@ function placeLevel(data, meta) {
     if (all && !tween) {
       outro.forEach((o) => {
         if (o.p.type === 'wall') setWallPose(o.p, o.wall, [o.pos.x, o.pos.y, o.pos.z]);
-        else { o.p.group.position.copy(o.pos); o.p.group.rotation.set(0, o.rot, 0); }
+        else { o.p.group.position.copy(o.pos); o.p.group.quaternion.copy(o.quat); }
         o.p.targetRot = o.rot;
       });
       intro = null;
@@ -445,6 +445,7 @@ function placeLevel(data, meta) {
       // 摘んだ瞬間に正しい向きへ。床の家具は少し持ち上げる
       if (p.type !== 'wall') p.targetRot = p.home.rot;
       if (p.type === 'floor') { p.baseY = p.group.position.y; p.group.position.y += 0.06; } // 今の高さから少し持ち上げる
+      if (p.lie) { p.baseY = p.group.position.y; p.group.rotation.x = 0; p.group.position.y = p.holdY; } // 倒れていた物を起こして持つ
       canvas.setPointerCapture(e.pointerId);
       // 掴んだ点の高さの水平面の上を動かす：掴んだ点がいつもカーソルの下についてくる
       const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -hit.point.y);
@@ -493,6 +494,7 @@ function placeLevel(data, meta) {
       canvas.style.cursor = '';
       if (!intro && !won) controls.enabled = true;
       if (p.type === 'floor' && !p.locked && p.baseY != null) p.group.position.y = p.baseY;
+      if (p.lie && !p.locked) { p.group.rotation.x = p.lie; p.group.position.y = p.baseY; } // 支えがないので、また倒れる
       if (moved) { moves++; if (!check(p)) sfx[p.type === 'wall' ? 'hang' : 'drop'](); }
     },
     key(e) {

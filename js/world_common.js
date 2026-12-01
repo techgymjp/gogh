@@ -123,6 +123,13 @@ export function finishWorld(renderer, root, pieces, cam, bg = 0x15110e) {
   }
   renderer.setRenderTarget(null); rt.dispose();
   computeOrderByMask(pieces, cam.position, 6);
+  // 重力：支え（needs）がないと立てない物は、支えを先に置く。支えの方は逆に待たない
+  for (const p of pieces) for (const n of p.needs ?? []) {
+    const sup = pieces.find((q) => q.name === n);
+    if (!sup) continue;
+    if (!p.after.includes(sup)) p.after.push(sup);
+    sup.after = sup.after.filter((q) => q !== p);
+  }
 
   // 完成図（ギャラリーの見本）：画家の視点から一枚
   const PW = 640, PH = Math.round(640 / cam.aspect);
@@ -157,6 +164,12 @@ export function scatterFloor(pieces, seed, room) {
     best ??= new THREE.Vector3(0, p.scatterY ?? p.home.pos.y, room.zMax);
     placed.push(best);
     p.group.position.copy(best);
-    p.group.rotation.y = p.home.rot + ((2 + ((R() * 9) | 0)) * (R() < 0.5 ? -1 : 1) * Math.PI) / 12;
+    p.group.rotation.order = 'YXZ';
+    p.group.rotation.set(p.lie ?? 0, p.home.rot + ((2 + ((R() * 9) | 0)) * (R() < 0.5 ? -1 : 1) * Math.PI) / 12, 0);
+    if (p.lie) { // 支えがないので倒れて、天板（lieY）の上に乗る
+      p.group.updateMatrixWorld(true);
+      const minY = new THREE.Box3().setFromObject(p.group).min.y;
+      p.group.position.y += p.lieY - minY;
+    }
   }
 }
