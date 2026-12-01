@@ -7,6 +7,7 @@ import { sound } from './audio.js';
 import { buildDiorama } from './diorama.js';
 import { PAINTINGS } from './paintings.js';
 import { LEVELS, tierOf } from './levels.js';
+import { LANGS, getLang, setLang, t, tn, tnames, ttitle, tq, tmuseum, ttier } from './i18n.js';
 import { buildWorldBedroom } from './world_bedroom.js';
 import { buildWorldNightCafe } from './world_nightcafe.js';
 import { buildWorldSunflowers } from './world_sunflowers.js';
@@ -43,8 +44,8 @@ const unlockAudio = () => sound.unlock();
 addEventListener('pointerdown', unlockAudio, { capture: true });
 addEventListener('keydown', unlockAudio, { capture: true });
 function renderMute() {
-  const b = $('btn-mute'); b.textContent = sound.muted ? '♪ 消音中' : '♪ 音あり'; b.classList.toggle('off', sound.muted);
-  const h = $('btn-mute-hud'); h.classList.toggle('off', sound.muted); h.title = sound.muted ? '消音中' : '音あり';
+  const b = $('btn-mute'); b.textContent = sound.muted ? t('soundOff') : t('soundOn'); b.classList.toggle('off', sound.muted);
+  const h = $('btn-mute-hud'); h.classList.toggle('off', sound.muted); h.title = sound.muted ? t('soundOff') : t('soundOn');
 }
 $('btn-mute').onclick = $('btn-mute-hud').onclick = () => { sound.unlock(); sound.setMuted(!sound.muted); renderMute(); };
 renderMute();
@@ -74,7 +75,7 @@ async function realUrls(meta) {
   }
   return out;
 }
-const capOf = (m) => `フィンセント・ファン・ゴッホ《${m.title}》${m.year}年　油彩・カンヴァス　${m.size[0]} × ${m.size[1]} cm　${m.museum}`;
+const capOf = (m) => t('caption', { t: ttitle(m), y: m.year, h: m.size[0], w: m.size[1], m: tmuseum(m.museum) });
 const realCache = {};
 function loadReal(name) {
   const meta = LEVELS.find((l) => l.key === name);
@@ -92,9 +93,9 @@ let cheats = 0, cheatTimer = null;
 async function cheat() {
   if (!level || cheatTimer) return;
   const name = level.name;
-  toast('本物を取り寄せています…', 1200);
+  toast(t('fetchingReal'), 1200);
   const url = await loadReal(name);
-  if (!url) { toast('本物の画像を読み込めませんでした（ネットワークを確認してください）', 3200); return; }
+  if (!url) { toast(t('realFail'), 3200); return; }
   if (!level || level.name !== name) return;
   cheats++;
   $('cheat-img').src = url;
@@ -192,19 +193,19 @@ function setThumb(key, cv) {
 const thumbs = {};
 async function loadPlace(meta) {
   if (cache[meta.key]) return cache[meta.key];
-  showLoading(true, `《${meta.title}》を描いています…`);
+  showLoading(true, t('loadingPaint', { t: ttitle(meta) }));
   let data;
   if (meta.type === 'world') {
     data = await WORLDS[meta.key](renderer);
   } else if (meta.type === 'bedroom') {
-    const d = await buildBedroom(renderer, (f, name) => setLoad(f, `${name} に絵の具を置いています`));
+    const d = await buildBedroom(renderer, (f, name) => setLoad(f, t('loadingPart', { name: tn(name) })));
     const R = d.ROOM;
     data = { ...d, kind: 'place', bounds: { x0: R.x0, x1: R.x1, z0: R.z0, z1: 0.2 },
       walls: d.shell.children.filter((m) => m.userData.wall), wallItems: d.shell.children.filter((o) => o.userData.onWall),
       freePose: { pos: new THREE.Vector3(0.6, 4.4, 4.3), target: new THREE.Vector3(0, 0.7, -1.7) },
       pivotDist: 2.6, scatter, aspect: PW / PH, orbit: { min: 0.8, max: 12, maxPolar: Math.PI * 0.49 }, bg: 0x15110e, lift: 0.9 };
   } else {
-    data = await buildDiorama(renderer, PAINTINGS[meta.key], (f, name) => setLoad(f, `${name} に絵の具を置いています`));
+    data = await buildDiorama(renderer, PAINTINGS[meta.key], (f, name) => setLoad(f, t('loadingPart', { name: tn(name) })));
   }
   setThumb(meta.key, data.preview);
   cache[meta.key] = data;
@@ -263,7 +264,7 @@ function placeLevel(data, meta) {
   view.fov = free ? cam.fov : frameFov(cam.fov); view.updateProjectionMatrix();
   showFrame(!free);
   let intro = { phase: 'show', t: 0 };
-  toast(`これが本来の《${meta.title}》。よく覚えておいて…`, 2600);
+  toast(t('introShow', { t: ttitle(meta) }), 2600);
 
   /** 散らばったピースが全部画面に入るよう、プレイ開始のカメラを決める（部屋の外へは出ない） */
   function fitPlay() {
@@ -318,7 +319,7 @@ function placeLevel(data, meta) {
       intro = null;
       startTime = performance.now();
       sound.clock(true);
-      toast('さあ、元通りに。摘むと正しい向きになります');
+      toast(t('introGo'));
     }
   }
 
@@ -328,10 +329,8 @@ function placeLevel(data, meta) {
   let moves = 0, hints = 0, sel = null, drag = null, hover = null, eyeMode = false, won = false;
   let ghost = null;
 
-  $('hud-help').textContent = free
-    ? '散らばった家具や額縁を摘むと正しい向きに。正しい場所へ運ぶとピタッとはまります。重なり合う物は奥から順に。空いた所をドラッグで見回し、ホイールで前後。「画家の目」（Space）で絵と同じ構図に。'
-    : '摘むと正しい向きに。正しい場所へ近づけるとピタッとはまります。重なり合う物は奥から順に（薄い名札はまだ置けない物）。空いた所をドラッグすると額縁の中をのぞき込めます。迷ったら「画家の目」（Space）。';
-  $('btn-eye').textContent = '画家の目';
+  $('hud-help').textContent = free ? t('helpFree') : t('helpFrame');
+  $('btn-eye').textContent = t('eye');
   $('meter').classList.add('hidden');
 
   const chips = $('chips');
@@ -341,13 +340,13 @@ function placeLevel(data, meta) {
       const c = document.createElement('span');
       const wait = !p.locked && blockers(p).length > 0;
       c.className = 'chip' + (p.locked ? ' done' : '') + (p === sel ? ' sel' : '') + (wait ? ' wait' : '');
-      c.textContent = p.name;
-      if (wait) c.title = `先に：${blockers(p).map((q) => q.name).join('、')}`;
+      c.textContent = tn(p.name);
+      if (wait) c.title = t('waitFirst', { names: tnames(blockers(p).map((q) => q.name)) });
       if (!p.locked) c.addEventListener('click', () => recall(p));
       chips.appendChild(c);
     }
     const done = pieces.filter((p) => p.locked).length;
-    $('hud-name').textContent = `${meta.no}. ${meta.title}　${done} / ${pieces.length}`;
+    $('hud-name').textContent = `${meta.no}. ${ttitle(meta)}　${done} / ${pieces.length}`;
   }
   /** 名札をタップ：隠れて見えないピースでも、目の前（置ける面の上）に呼び出す */
   function recall(p) {
@@ -360,7 +359,7 @@ function placeLevel(data, meta) {
     pt.x = THREE.MathUtils.clamp(pt.x, B.x0 + 0.1, B.x1 - 0.1); pt.z = THREE.MathUtils.clamp(pt.z, B.z0 + 0.1, B.z1); pt.y = y;
     p.recall = { from: p.group.position.clone(), to: pt, t: 0 };
     select(p); sfx.pick();
-    toast(`「${p.name}」を手前に呼び出しました`, 1500);
+    toast(t('recalled', { name: tn(p.name) }), 1500);
   }
   function select(p) {
     if (sel) sel.group.userData.hl.value = 0;
@@ -395,7 +394,7 @@ function placeLevel(data, meta) {
       // 奥にあるものが先。手前のものはまだはまらない
       if (performance.now() - orderToastAt > 2500) {
         orderToastAt = performance.now();
-        toast(`場所はここ。でも先に奥の「${blockers(p).map((q) => q.name).join('」「')}」を置こう`, 3000);
+        toast(t('placeHereButFirst', { names: tnames(blockers(p).map((q) => q.name)) }), 3000);
         sfx.near();
       }
       return false;
@@ -409,7 +408,7 @@ function placeLevel(data, meta) {
       if (sel === p) select(null);
       sfx.snap();
       const left = pieces.filter((q) => !q.locked).length;
-      toast(left ? `「${p.name}」がぴたりと収まった（残り ${left}）` : 'すべて元の場所へ！');
+      toast(left ? t('snapped', { name: tn(p.name), left }) : t('allBack'));
       renderChips();
       if (!left) setTimeout(win, 900);
     }
@@ -424,7 +423,7 @@ function placeLevel(data, meta) {
     const e = eyePose();
     sfx.eye();
     flyTo(e.pos, e.quat, e.fov, 1.0, () => { if (!won) { controls.target.copy(free ? cam.position.clone().addScaledVector(cam.getWorldDirection(new THREE.Vector3()), 2.6) : pivot); controls.enabled = true; controls.update(); } });
-    toast(free ? '画家の目：ゴッホが描いたのと同じ構図で見えます' : '画家の目：ここからだけ、絵が正しく見える', 2200);
+    toast(free ? t('eyeFree') : t('eyeFrame'), 2200);
   }
 
   /** そのピースの本来の場所に、半透明の影（ゴースト）を作る */
@@ -466,7 +465,7 @@ function placeLevel(data, meta) {
     ghost = ghostOf(p, 0xffd36a, 0.4);
     select(p);
     sfx.hint();
-    toast(`ヒント：「${p.name}」の本来の場所が光っています`);
+    toast(t('hintGlow', { name: tn(p.name) }));
   }
 
   function win() {
@@ -479,7 +478,7 @@ function placeLevel(data, meta) {
     flyTo(e.pos, e.quat, e.fov, 2.2, () => {
       showFrame(!free);
       const sec = Math.round((performance.now() - startTime) / 1000);
-      showWin(meta, `${Math.floor(sec / 60)}分${sec % 60}秒・操作 ${moves} 回・ヒント ${hints} 回・カンニング ${cheats} 回。すべてのピースが、画家の目から見た一枚の絵に戻りました。`);
+      showWin(meta, t('winStats', { m: Math.floor(sec / 60), s: sec % 60, moves, hints, cheats }));
     });
   }
 
@@ -492,7 +491,7 @@ function placeLevel(data, meta) {
     look() {
       $('win').classList.add('hidden');
       controls.target.copy(pivot); controls.enabled = true; controls.update();
-      toast('ドラッグで額縁の中をのぞき込めます');
+      toast(t('lookAround'));
     },
     resize() { if (!tween) { view.fov = fovIn(); view.updateProjectionMatrix(); } },
     down(e) {
@@ -523,7 +522,7 @@ function placeLevel(data, meta) {
         drag = { p, id: e.pointerId, plane, offset: p.group.position.clone().sub(hit.point).multiplyScalar(0.4), goal: p.group.position.clone(), magnet: false, moved: false };
       }
       if (!blockers(p).length) showTarget(p);
-      else { showBlockers(p); toast(`先に奥の「${blockers(p).map((q) => q.name).join('」「')}」を置こう（橙色に光っている場所）`, 3000); }
+      else { showBlockers(p); toast(t('orangeFirst', { names: tnames(blockers(p).map((q) => q.name)) }), 3000); }
       controls.enabled = false;
     },
     move(e) {
@@ -592,7 +591,7 @@ function placeLevel(data, meta) {
         p.snapFrom = from;
         return;
       }
-      if (mag) { sfx.near(); toast(`まだはまらない：先に「${blockers(p).map((q) => q.name).join('」「')}」を置こう`, 2600); }
+      if (mag) { sfx.near(); toast(t('notYet', { names: tnames(blockers(p).map((q) => q.name)) }), 2600); }
       // 置ける面（地面・天板）のカーソルの下に置く。範囲の外なら元の場所へ戻す
       const r2 = pointerRay(e).ray;
       const tp = r2.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -p.rest.pos.y), new THREE.Vector3());
@@ -777,8 +776,8 @@ function showWin(meta, text) {
   const first = !cleared.has(meta.key);
   cleared.add(meta.key); saveCleared();
   const nx = LEVELS[meta.index + 1];
-  $('win-title').textContent = `完成 ―《${meta.title}》`;
-  $('win-text').textContent = text + (first && nx ? `　次の絵《${nx.title}》が解放されました。` : '') + (!nx ? '　すべての絵を元に戻しました。おめでとう！' : '');
+  $('win-title').textContent = t('winTitle', { t: ttitle(meta) });
+  $('win-text').textContent = text + (first && nx ? t('unlockedNext', { t: ttitle(nx) }) : '') + (!nx ? t('allDone') : '');
   $('win-next').classList.toggle('hidden', !nx);
   $('win').classList.remove('hidden');
 }
@@ -786,9 +785,9 @@ function showWin(meta, text) {
 function renderGallery() {
   const list = $('gallery'); list.innerHTML = '';
   const nx = nextLevel();
-  $('btn-continue').textContent = nx ? `${cleared.size ? '続きから' : 'はじめる'}：${nx.no}.《${nx.title}》` : 'すべてクリア！好きな絵をもう一度';
+  $('btn-continue').textContent = nx ? `${cleared.size ? t('continue') : t('start')}: ${nx.no}. ${tq(nx)}` : t('allClear');
   $('btn-continue').disabled = !nx;
-  $('progress-text').textContent = `${cleared.size} / ${LEVELS.length} 枚 復元`;
+  $('progress-text').textContent = t('progress', { n: cleared.size, total: LEVELS.length });
   LEVELS.forEach((m, i) => {
     const open = isOpen(i), done = cleared.has(m.key);
     const el = document.createElement('button');
@@ -796,7 +795,7 @@ function renderGallery() {
     el.disabled = !open;
     const th = thumbs[m.key];
     el.innerHTML = `<div class="lv-thumb" style="aspect-ratio:${m.size[1]}/${m.size[0]};${th && open ? `background-image:url(${th})` : ''}">${open ? (th ? '' : `<span>${m.no}</span>`) : '<span>🔒</span>'}</div>
-      <div class="lv-body"><small>${m.no} ・ ${tierOf(i)}${m.pieces ? ` ・ ${m.pieces}ピース` : ' ・ 破片'}</small><b>${open ? m.title : '？？？'}</b><small>${open ? `${m.year}年` : 'ひとつ前の絵を完成させると解放'}${done ? ' ・ ✓ 復元済み' : ''}</small></div>`;
+      <div class="lv-body"><small>${m.no} ・ ${ttier(tierOf(i))} ・ ${t('pieces', { n: m.pieces })}</small><b>${open ? ttitle(m) : '？？？'}</b><small>${open ? t('year', { y: m.year }) : t('locked')}${done ? ' ・ ' + t('restored') : ''}</small></div>`;
     if (open) el.addEventListener('click', () => { sound.unlock(); sound.sfx('click'); start(m.key); });
     list.appendChild(el);
   });
@@ -818,7 +817,7 @@ async function start(key) {
     $('hud').classList.remove('hidden');
   } catch (err) {
     console.error(err);
-    showLoading(true, '描画に失敗しました：' + err.message);
+    showLoading(true, t('loadFail') + err.message);
   }
 }
 function toMenu() {
@@ -830,7 +829,23 @@ function toMenu() {
   sound.play('menu');
 }
 
-renderGallery();
+/* ---------- ことば ---------- */
+function applyLang() {
+  document.title = t('pageTitle');
+  document.documentElement.lang = getLang();
+  document.querySelectorAll('[data-i18n]').forEach((el) => { el.innerHTML = t(el.dataset.i18n); });
+  document.querySelectorAll('[data-i18n-title]').forEach((el) => { el.title = t(el.dataset.i18nTitle); });
+  document.querySelectorAll('[data-i18n-aria]').forEach((el) => { el.setAttribute('aria-label', t(el.dataset.i18nAria)); });
+  const box = $('langs'); box.innerHTML = '';
+  for (const [code, label] of LANGS) {
+    const b = document.createElement('button'); b.className = 'btn' + (code === getLang() ? ' on' : ''); b.textContent = label;
+    b.onclick = () => { setLang(code); applyLang(); sound.sfx('click'); };
+    box.appendChild(b);
+  }
+  renderMute();
+  renderGallery();
+}
+applyLang();
 $('btn-continue').addEventListener('click', () => { const nx = nextLevel(); if (nx) { sound.unlock(); start(nx.key); } });
 document.querySelectorAll('.btn').forEach((b) => b.addEventListener('click', () => sound.sfx('click')));
 sound.want = 'menu';

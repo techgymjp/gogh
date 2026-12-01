@@ -1,0 +1,152 @@
+// ことばの切り替え：日本語 / English / Nederlands
+const KEY = 'gogh-lang';
+export const LANGS = [['ja', '日本語'], ['en', 'English'], ['nl', 'Nederlands']];
+
+let lang = (() => {
+  try { const s = localStorage.getItem(KEY); if (s) return s; } catch { /* 保存できない環境 */ }
+  const n = (navigator.language || 'ja').toLowerCase();
+  return n.startsWith('ja') ? 'ja' : n.startsWith('nl') ? 'nl' : 'en';
+})();
+export const getLang = () => lang;
+export function setLang(l) { lang = l; try { localStorage.setItem(KEY, l); } catch { /* 保存できない環境 */ } document.documentElement.lang = l; }
+
+/* ---------- 画面の文言 ---------- */
+const UI = {
+  pageTitle: { ja: 'ゴッホの部屋 ― 3D絵画パズル', en: "Van Gogh's Rooms — 3D Painting Puzzle", nl: 'De kamers van Van Gogh — 3D-schilderijpuzzel' },
+  h1: { ja: 'ゴッホの部屋', en: "Van Gogh's Rooms", nl: 'De kamers van Van Gogh' },
+  lead: {
+    ja: 'ゴッホが描いた場所や物が、もし現実にあったら――。絵を3Dの空間として再現し、その中で散らばった物を元の場所へ戻すパズルです。<br>すべてが元に戻ったとき、「画家の目」から見た景色は、あの一枚の絵になります。',
+    en: 'What if the places and things Van Gogh painted were real? Each painting is rebuilt as a 3D space, and you put the scattered objects back where they belong.<br>When everything is back, the view from <strong>the painter\'s eye</strong> becomes the painting.',
+    nl: 'Wat als de plekken en dingen die Van Gogh schilderde echt bestonden? Elk schilderij is nagebouwd als 3D-ruimte, en jij zet de verspreide voorwerpen terug op hun plek.<br>Staat alles weer goed, dan wordt het uitzicht vanuit <strong>het oog van de schilder</strong> het schilderij.',
+  },
+  rule: {
+    ja: 'ルール：初級の絵から一枚ずつ。完成させると次の絵が解放されます。ピースが多い絵ほど難しくなります。',
+    en: 'Rules: one painting at a time, starting with the easiest. Finish a painting to unlock the next. More pieces means harder.',
+    nl: 'Regels: één schilderij tegelijk, te beginnen met het makkelijkste. Maak er een af om het volgende te ontgrendelen. Meer stukken betekent moeilijker.',
+  },
+  note: {
+    ja: '※ 原画はすべてパブリックドメインです。3Dの空間は、原画の構図をもとにした再現（オマージュ）です。プレイ中の「カンニング」で本物の絵を3秒だけ見られます。BGMと効果音はその場で合成しています。',
+    en: '* All original paintings are in the public domain. The 3D spaces are reconstructions (an homage) based on their compositions. Use "Peek" while playing to see the real painting for 3 seconds. Music and sounds are synthesised live.',
+    nl: '* Alle originele schilderijen zijn publiek domein. De 3D-ruimtes zijn reconstructies (een hommage) op basis van hun compositie. Gebruik tijdens het spelen "Spieken" om het echte schilderij 3 seconden te zien. Muziek en geluiden worden live gesynthetiseerd.',
+  },
+  start: { ja: 'はじめる', en: 'Start', nl: 'Beginnen' },
+  continue: { ja: '続きから', en: 'Continue', nl: 'Verder' },
+  allClear: { ja: 'すべてクリア！好きな絵をもう一度', en: 'All done! Replay any painting', nl: 'Alles klaar! Speel een schilderij opnieuw' },
+  progress: { ja: '{n} / {total} 枚 復元', en: '{n} / {total} restored', nl: '{n} / {total} hersteld' },
+  pieces: { ja: '{n}ピース', en: '{n} pieces', nl: '{n} stukken' },
+  locked: { ja: 'ひとつ前の絵を完成させると解放', en: 'Finish the previous painting to unlock', nl: 'Maak het vorige schilderij af om te ontgrendelen' },
+  restored: { ja: '✓ 復元済み', en: '✓ restored', nl: '✓ hersteld' },
+  year: { ja: '{y}年', en: '{y}', nl: '{y}' },
+  eye: { ja: '画家の目', en: "Painter's eye", nl: 'Oog van de schilder' },
+  hint: { ja: 'ヒント', en: 'Hint', nl: 'Hint' },
+  cheat: { ja: 'カンニング', en: 'Peek', nl: 'Spieken' },
+  cheatTitle: { ja: '本物の絵を3秒だけ見る', en: 'See the real painting for 3 seconds', nl: 'Bekijk het echte schilderij 3 seconden' },
+  gallery: { ja: 'ギャラリー', en: 'Gallery', nl: 'Galerij' },
+  toGallery: { ja: 'ギャラリーへ', en: 'Gallery', nl: 'Galerij' },
+  soundOn: { ja: '♪ 音あり', en: '♪ Sound on', nl: '♪ Geluid aan' },
+  soundOff: { ja: '♪ 消音中', en: '♪ Muted', nl: '♪ Gedempt' },
+  soundToggle: { ja: '音のオン・オフ', en: 'Sound on/off', nl: 'Geluid aan/uit' },
+  match: { ja: '一致度', en: 'Match', nl: 'Overeenkomst' },
+  cheatLabel: { ja: 'カンニング中 ― 本物の絵', en: 'Peeking — the real painting', nl: 'Spieken — het echte schilderij' },
+  look: { ja: 'しばらく眺める', en: 'Look around', nl: 'Rondkijken' },
+  again: { ja: 'もう一度', en: 'Play again', nl: 'Opnieuw' },
+  next: { ja: '次の絵へ →', en: 'Next painting →', nl: 'Volgend schilderij →' },
+  loadingPaint: { ja: '《{t}》を準備しています…', en: 'Preparing {t}…', nl: '{t} wordt voorbereid…' },
+  loadingPart: { ja: '{name} を作っています', en: 'Building: {name}', nl: 'Bezig met: {name}' },
+  loadFail: { ja: '描画に失敗しました：', en: 'Could not render: ', nl: 'Weergeven mislukt: ' },
+  fetchingReal: { ja: '本物を取り寄せています…', en: 'Fetching the real painting…', nl: 'Het echte schilderij wordt opgehaald…' },
+  realFail: { ja: '本物の画像を読み込めませんでした（ネットワークを確認してください）', en: 'Could not load the real painting (check your connection)', nl: 'Het echte schilderij kon niet worden geladen (controleer je verbinding)' },
+  caption: {
+    ja: 'フィンセント・ファン・ゴッホ《{t}》{y}年　油彩・カンヴァス　{h} × {w} cm　{m}',
+    en: 'Vincent van Gogh, {t}, {y}. Oil on canvas, {h} × {w} cm. {m}',
+    nl: 'Vincent van Gogh, {t}, {y}. Olieverf op doek, {h} × {w} cm. {m}',
+  },
+  introShow: { ja: 'これが本来の《{t}》。よく覚えておいて…', en: 'This is {t} as it should be. Remember it…', nl: 'Zo hoort {t} eruit te zien. Onthoud het goed…' },
+  introGo: { ja: 'さあ、元通りに。摘むと正しい向きになります', en: 'Now put it back together. Picking a piece up turns it the right way', nl: 'Zet alles nu terug. Een opgepakt stuk draait vanzelf goed' },
+  helpFree: {
+    ja: '散らばった物を摘んで、青く光る場所へ運ぶとピタッとはまります。重なり合う物は奥から順に。空いた所をドラッグで見回し、ホイールで前後。「画家の目」（Space）で絵と同じ構図に。',
+    en: 'Pick up a scattered object and bring it to the place glowing blue — it snaps in. Overlapping objects go back to front. Drag empty space to look around, scroll to move. "Painter\'s eye" (Space) shows the painting\'s view.',
+    nl: 'Pak een verspreid voorwerp op en breng het naar de blauw oplichtende plek — het klikt vast. Overlappende voorwerpen van achter naar voor. Sleep in een lege plek om rond te kijken, scroll om te bewegen. "Oog van de schilder" (spatie) toont het beeld van het schilderij.',
+  },
+  helpFrame: {
+    ja: '摘むと正しい向きに。正しい場所へ近づけるとピタッとはまります。重なり合う物は奥から順に。空いた所をドラッグすると額縁の中をのぞき込めます。迷ったら「画家の目」（Space）。',
+    en: 'Picking a piece up turns it the right way; bring it close to its place and it snaps in. Overlapping pieces go back to front. Drag empty space to peer into the frame. Lost? Use "Painter\'s eye" (Space).',
+    nl: 'Een opgepakt stuk draait vanzelf goed; breng het bij zijn plek en het klikt vast. Overlappende stukken van achter naar voor. Sleep in een lege plek om in de lijst te kijken. Verdwaald? Gebruik "Oog van de schilder" (spatie).',
+  },
+  waitFirst: { ja: '先に：{names}', en: 'First: {names}', nl: 'Eerst: {names}' },
+  recalled: { ja: '「{name}」を手前に呼び出しました', en: '{name} brought to the front', nl: '{name} naar voren gehaald' },
+  placeHereButFirst: { ja: '場所はここ。でも先に奥の「{names}」を置こう', en: 'This is the spot — but first place {names} behind it', nl: 'Dit is de plek — maar zet eerst {names} erachter' },
+  snapped: { ja: '「{name}」がぴたりと収まった（残り {left}）', en: '{name} fits perfectly ({left} to go)', nl: '{name} past precies ({left} te gaan)' },
+  allBack: { ja: 'すべて元の場所へ！', en: 'Everything is back in place!', nl: 'Alles staat weer op zijn plek!' },
+  eyeFree: { ja: '画家の目：ゴッホが描いたのと同じ構図で見えます', en: "Painter's eye: the same view Van Gogh painted", nl: 'Oog van de schilder: hetzelfde beeld dat Van Gogh schilderde' },
+  eyeFrame: { ja: '画家の目：ここからだけ、絵が正しく見える', en: "Painter's eye: only from here does the painting line up", nl: 'Oog van de schilder: alleen hiervandaan klopt het schilderij' },
+  hintGlow: { ja: 'ヒント：「{name}」の本来の場所が光っています', en: 'Hint: the place for {name} is glowing', nl: 'Hint: de plek voor {name} licht op' },
+  winStats: {
+    ja: '{m}分{s}秒・操作 {moves} 回・ヒント {hints} 回・カンニング {cheats} 回。すべてのピースが、画家の目から見た一枚の絵に戻りました。',
+    en: '{m} min {s} s · {moves} moves · {hints} hints · {cheats} peeks. Every piece is back — seen from the painter\'s eye, it is the painting again.',
+    nl: '{m} min {s} s · {moves} zetten · {hints} hints · {cheats} keer gespiekt. Alles staat terug — vanuit het oog van de schilder is het weer het schilderij.',
+  },
+  winTitle: { ja: '完成 ―《{t}》', en: 'Complete — {t}', nl: 'Voltooid — {t}' },
+  unlockedNext: { ja: '　次の絵《{t}》が解放されました。', en: ' Next painting unlocked: {t}.', nl: ' Volgend schilderij ontgrendeld: {t}.' },
+  allDone: { ja: '　すべての絵を元に戻しました。おめでとう！', en: ' You restored every painting. Congratulations!', nl: ' Je hebt alle schilderijen hersteld. Gefeliciteerd!' },
+  lookAround: { ja: 'ドラッグで見回せます', en: 'Drag to look around', nl: 'Sleep om rond te kijken' },
+  orangeFirst: { ja: '先に奥の「{names}」を置こう（橙色に光っている場所）', en: 'First place {names} behind it (glowing orange)', nl: 'Zet eerst {names} erachter (oranje gloed)' },
+  notYet: { ja: 'まだはまらない：先に「{names}」を置こう', en: "Doesn't fit yet: place {names} first", nl: 'Past nog niet: zet eerst {names}' },
+  listSep: { ja: '」「', en: ', ', nl: ', ' },
+};
+
+const TIERS = { 初級: { en: 'Beginner', nl: 'Beginner' }, 中級: { en: 'Intermediate', nl: 'Gemiddeld' }, 上級: { en: 'Advanced', nl: 'Gevorderd' }, 達人: { en: 'Master', nl: 'Meester' }, 最終: { en: 'Finale', nl: 'Finale' } };
+
+const TITLES = {
+  sunflowers: { en: 'Sunflowers', nl: 'Zonnebloemen' },
+  langlois: { en: 'The Langlois Bridge at Arles', nl: 'De brug van Langlois in Arles' },
+  yellowhouse: { en: 'The Yellow House', nl: 'Het gele huis' },
+  auvers: { en: 'The Church at Auvers', nl: 'De kerk van Auvers' },
+  cypresses: { en: 'Wheat Field with Cypresses', nl: 'Korenveld met cipressen' },
+  rhone: { en: 'Starry Night Over the Rhône', nl: 'Sterrennacht boven de Rhône' },
+  cafeterrace: { en: 'Café Terrace at Night', nl: 'Caféterras bij nacht' },
+  nightcafe: { en: 'The Night Café', nl: 'Het nachtcafé' },
+  bedroom: { en: 'The Bedroom', nl: 'De slaapkamer' },
+  starry: { en: 'The Starry Night', nl: 'De sterrennacht' },
+};
+const MUSEUMS = {
+  'ファン・ゴッホ美術館（アムステルダム）': { en: 'Van Gogh Museum, Amsterdam', nl: 'Van Gogh Museum, Amsterdam' },
+  'クレラー＝ミュラー美術館（オッテルロー）': { en: 'Kröller-Müller Museum, Otterlo', nl: 'Kröller-Müller Museum, Otterlo' },
+  'オルセー美術館（パリ）': { en: "Musée d'Orsay, Paris", nl: "Musée d'Orsay, Parijs" },
+  'メトロポリタン美術館（ニューヨーク）': { en: 'The Metropolitan Museum of Art, New York', nl: 'Metropolitan Museum of Art, New York' },
+  'イェール大学美術館（ニューヘイヴン）': { en: 'Yale University Art Gallery, New Haven', nl: 'Yale University Art Gallery, New Haven' },
+  'シカゴ美術館': { en: 'The Art Institute of Chicago', nl: 'Art Institute of Chicago' },
+  'ニューヨーク近代美術館': { en: 'The Museum of Modern Art, New York', nl: 'Museum of Modern Art, New York' },
+};
+const PIECES = {
+  'ベッド': ['Bed', 'Bed'], '奥の椅子': ['Back chair', 'Achterste stoel'], '手前の椅子': ['Front chair', 'Voorste stoel'], '机と水差し': ['Table and jug', 'Tafel en kan'],
+  '自画像': ['Self-portrait', 'Zelfportret'], '女性の肖像': ['Portrait of a woman', 'Portret van een vrouw'], '素描': ['Drawing', 'Tekening'], '風景画': ['Landscape painting', 'Landschapsschilderij'], '鏡': ['Mirror', 'Spiegel'],
+  '花瓶': ['Vase', 'Vaas'], '上のひまわり': ['Top sunflowers', 'Bovenste zonnebloemen'], '左のひまわり': ['Left sunflowers', 'Linker zonnebloemen'], '右のひまわり': ['Right sunflowers', 'Rechter zonnebloemen'], '中央のひまわり': ['Centre sunflowers', 'Middelste zonnebloemen'],
+  '跳ね橋': ['Drawbridge', 'Ophaalbrug'], '右のポプラ': ['Poplars on the right', 'Populieren rechts'], '洗濯女たち': ['Washerwomen', 'Wasvrouwen'], '小舟': ['Small boat', 'Bootje'], '手前の葦': ['Reeds in front', 'Riet vooraan'],
+  '汽車': ['Train', 'Trein'], '左の木': ['Tree on the left', 'Boom links'], '街灯': ['Street lamp', 'Straatlantaarn'], '道ゆく男': ['Man walking', 'Wandelende man'], '右の人々': ['People on the right', 'Mensen rechts'],
+  '左の木立': ['Trees on the left', 'Bomen links'], '右の茂み': ['Bush on the right', 'Struik rechts'], '歩く女性': ['Woman walking', 'Wandelende vrouw'], '手前の花（左）': ['Flowers in front (left)', 'Bloemen vooraan (links)'], '手前の花（右）': ['Flowers in front (right)', 'Bloemen vooraan (rechts)'],
+  '大きな糸杉': ['Large cypress', 'Grote cipres'], '小さな糸杉': ['Small cypress', 'Kleine cipres'], 'オリーブの茂み': ['Olive bushes', 'Olijfstruiken'], '中景の木': ['Tree in the middle distance', 'Boom in het midden'], '手前のひなげし': ['Poppies in front', 'Klaprozen vooraan'],
+  '帆柱の小舟': ['Boat with a mast', 'Bootje met mast'], '岸の小舟': ['Boat on the bank', 'Bootje op de oever'], '恋人たち': ['Lovers', 'Geliefden'], '係留杭': ['Mooring post', 'Meerpaal'], '岸辺の草むら': ['Grass on the bank', 'Gras op de oever'],
+  '手前のテーブル': ['Front table', 'Voorste tafel'], '中ほどのテーブル': ['Middle table', 'Middelste tafel'], '奥のテーブル': ['Back table', 'Achterste tafel'], '給仕': ['Waiter', 'Ober'], '道ゆく人々': ['Passers-by', 'Voorbijgangers'], '馬車': ['Carriage', 'Rijtuig'], '右の木': ['Tree on the right', 'Boom rechts'],
+  'ビリヤード台': ['Billiard table', 'Biljarttafel'], 'カウンター': ['Counter', 'Toonbank'], '白い服の主人': ['Owner in white', 'Eigenaar in het wit'], '左のランプ': ['Left lamp', 'Linker lamp'], '右のランプ': ['Right lamp', 'Rechter lamp'],
+  '左の卓と客': ['Left table and guests', 'Linker tafel met gasten'], '右の卓と客': ['Right table and guest', 'Rechter tafel met gast'], '手前の卓と椅子': ['Front table and chairs', 'Voorste tafel en stoelen'],
+  '教会': ['Church', 'Kerk'], '左の家並み': ['Houses on the left', 'Huizen links'], '中央の家並み': ['Houses in the centre', 'Huizen in het midden'], '右の家並み': ['Houses on the right', 'Huizen rechts'], '奥の家並み': ['Distant houses', 'Huizen in de verte'],
+  '手前の木立': ['Trees in front', 'Bomen vooraan'], '村の木立': ['Village trees', 'Bomen in het dorp'], 'オリーブの林': ['Olive grove', 'Olijfgaard'],
+};
+
+/** 画面の文言。{name} のような差し込みを置き換える */
+export function t(key, vars = {}) {
+  const e = UI[key]; let s = e ? (e[lang] ?? e.ja) : key;
+  for (const [k, v] of Object.entries(vars)) s = s.split(`{${k}}`).join(v);
+  return s;
+}
+/** ピースの名前 */
+export function tn(name) { const e = PIECES[name]; return !e || lang === 'ja' ? name : e[lang === 'en' ? 0 : 1]; }
+/** 複数のピース名を並べる（日本語は「A」「B」、ほかは A, B） */
+export function tnames(list) { return list.map(tn).join(t('listSep')); }
+/** 作品名（日本語は《》で囲んで使う） */
+export function ttitle(meta) { return lang === 'ja' ? meta.title : (TITLES[meta.key]?.[lang] ?? meta.title); }
+/** 作品名を文中で使う形（日本語は《》付き、英語・オランダ語は斜体の代わりにそのまま） */
+export function tq(meta) { return lang === 'ja' ? `《${meta.title}》` : ttitle(meta); }
+export function tmuseum(m) { return lang === 'ja' ? m : (MUSEUMS[m]?.[lang] ?? m); }
+export function ttier(s) { return lang === 'ja' ? s : (TIERS[s]?.[lang] ?? s); }

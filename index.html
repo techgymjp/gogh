@@ -18,16 +18,16 @@
 <section id="menu">
   <div class="menu-inner">
     <p class="eyebrow">3D PAINTING PUZZLE</p>
-    <h1>ゴッホの部屋</h1>
-    <p class="lead">絵の遠近法から空間を起こし、絵の具をその空間に<strong>投げ返し</strong>ました。<br>
-      絵が元通りに見えるのは、世界でただ一点 ―― 画家が立っていた場所からだけ。</p>
+    <div id="langs" class="langs"></div>
+    <h1 data-i18n="h1">ゴッホの部屋</h1>
+    <p class="lead" data-i18n="lead"></p>
     <div class="menu-actions">
-      <button id="btn-continue" class="btn primary big">はじめる</button>
+      <button id="btn-continue" class="btn primary big" data-i18n="start">はじめる</button>
       <span id="progress-text" class="progress"></span>
     </div>
-    <p class="rule">ルール：初級の絵から一枚ずつ。完成させると次の絵が解放されます。ピース（レイヤー）が多い絵ほど難しくなります。</p>
+    <p class="rule" data-i18n="rule"></p>
     <div id="gallery" class="gallery"></div>
-    <p class="note">※ 本作の絵は、原画（パブリックドメイン）の構図と実物の縦横比をもとに、筆致シミュレーションでその場で描き起こしたオマージュです。プレイ中の「カンニング」ボタンで、本物の絵を3秒だけ見られます（画像はシカゴ美術館の公開APIとウィキメディア・コモンズから読み込みます）。BGMと効果音もすべてその場で合成しています。</p>
+    <p class="note" data-i18n="note"></p>
   </div>
 </section>
 
@@ -46,15 +46,15 @@
       <p id="hud-help"></p>
     </div>
     <div class="hud-btns">
-      <button id="btn-eye" class="btn primary">画家の目</button>
-      <button id="btn-hint" class="btn">ヒント</button>
-      <button id="btn-cheat" class="btn cheat" title="本物の絵を3秒だけ見る">カンニング</button>
-      <button id="btn-menu" class="btn ghost">ギャラリー</button>
-      <button id="btn-mute-hud" class="btn icon" aria-label="音のオン・オフ">♪</button>
+      <button id="btn-eye" class="btn primary" data-i18n="eye">画家の目</button>
+      <button id="btn-hint" class="btn" data-i18n="hint">ヒント</button>
+      <button id="btn-cheat" class="btn cheat" data-i18n="cheat" data-i18n-title="cheatTitle">カンニング</button>
+      <button id="btn-menu" class="btn ghost" data-i18n="gallery">ギャラリー</button>
+      <button id="btn-mute-hud" class="btn icon" data-i18n-aria="soundToggle">♪</button>
     </div>
   </header>
   <div id="meter" class="meter hidden">
-    <span>一致度</span>
+    <span data-i18n="match">一致度</span>
     <div class="bar"><div id="meter-bar"></div></div>
     <b id="meter-val">0%</b>
   </div>
@@ -63,11 +63,11 @@
 
 <div id="toast" class="toast"></div>
 
-<button id="btn-mute" class="btn mute" aria-label="音のオン・オフ">♪</button>
+<button id="btn-mute" class="btn mute" data-i18n-aria="soundToggle">♪</button>
 
 <section id="cheat" class="hidden" aria-live="polite">
   <div class="cheat-inner">
-    <p class="cheat-label">カンニング中 ― 本物の絵</p>
+    <p class="cheat-label" data-i18n="cheatLabel">カンニング中 ― 本物の絵</p>
     <div class="cheat-frame"><img id="cheat-img" alt="ゴッホの原画" referrerpolicy="no-referrer"></div>
     <div class="cheat-time"><div id="cheat-bar"></div></div>
     <p id="cheat-cap" class="cheat-cap"></p>
@@ -79,10 +79,10 @@
     <h2 id="win-title">完成</h2>
     <p id="win-text"></p>
     <div class="win-btns">
-      <button id="win-look" class="btn">しばらく眺める</button>
-      <button id="win-again" class="btn">もう一度</button>
-      <button id="win-menu" class="btn">ギャラリーへ</button>
-      <button id="win-next" class="btn primary">次の絵へ →</button>
+      <button id="win-look" class="btn" data-i18n="look">しばらく眺める</button>
+      <button id="win-again" class="btn" data-i18n="again">もう一度</button>
+      <button id="win-menu" class="btn" data-i18n="toGallery">ギャラリーへ</button>
+      <button id="win-next" class="btn primary" data-i18n="next">次の絵へ →</button>
     </div>
   </div>
 </section>
