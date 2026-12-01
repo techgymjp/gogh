@@ -121,3 +121,23 @@ h1 { font-size: clamp(36px, 7vw, 64px); margin: 8px 0 12px; font-weight: 600; le
 #cheat-bar { height: 100%; width: 100%; background: var(--gold); }
 .cheat-cap { margin: 10px 0 0; font-size: 12px; color: var(--ink-dim); line-height: 1.6; }
 @keyframes fade { from { opacity: 0; } }
+
+/* ---- ギャラリー（一枚ずつ解放） ---- */
+.menu-actions { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; margin-top: 24px; }
+.btn.big { font-size: 16px; padding: 12px 22px; }
+.btn:disabled { opacity: .5; cursor: default; }
+.progress { color: var(--gold); font-family: Georgia, serif; font-size: 14px; }
+.rule { color: var(--ink-dim); font-size: 13px; line-height: 1.7; margin: 14px 0 0; }
+.gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 14px; margin-top: 22px; align-items: start; }
+.lv { text-align: left; padding: 0; border: 1px solid var(--line); border-radius: 12px; background: rgba(255,255,255,.04); overflow: hidden; transition: transform .2s, border-color .2s; }
+.lv:not(:disabled):hover { transform: translateY(-2px); border-color: var(--gold); }
+.lv.next { border-color: var(--gold); box-shadow: 0 0 0 2px rgba(227,178,60,.35); }
+.lv.locked { opacity: .55; cursor: not-allowed; }
+.lv-thumb { width: 100%; max-height: 190px; background: linear-gradient(135deg, #2a3466, #5a4a2a); background-size: cover; background-position: center; display: grid; place-items: center; }
+.lv.locked .lv-thumb { background: repeating-linear-gradient(45deg, #1c1a22 0 10px, #222030 10px 20px); }
+.lv-thumb span { font-size: 28px; color: rgba(255,255,255,.7); font-family: Georgia, serif; }
+.lv-body { padding: 10px 12px 12px; display: grid; gap: 3px; }
+.lv-body b { font-size: 15px; font-weight: 600; }
+.lv-body small { font-size: 11px; color: var(--ink-dim); }
+.lv.done .lv-body b { color: var(--gold); }
+@media (max-width: 640px) { .gallery { grid-template-columns: repeat(2, 1fr); gap: 10px; } }

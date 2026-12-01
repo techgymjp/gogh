@@ -97,12 +97,16 @@ export function renderGuide(renderer, object, cam, W, H) {
 }
 
 /** 2Dキャンバスで描いた下絵（色キャンバス＋IDキャンバス）を同じ形式に */
-export function guideFromCanvas(colorCanvas, idCanvas) {
+export function guideFromCanvas(colorCanvas, idCanvas, used = null) {
   const W = colorCanvas.width, H = colorCanvas.height;
   const color = new Uint8Array(colorCanvas.getContext('2d').getImageData(0, 0, W, H).data.buffer);
   const idd = idCanvas.getContext('2d').getImageData(0, 0, W, H).data;
   const id = new Uint8Array(W * H);
-  for (let i = 0; i < W * H; i++) id[i] = color[i * 4 + 3] > 8 ? idd[i * 4] : 0;
+  // 縁のアンチエイリアスで生まれる「存在しないID」を、実際に使ったIDへ寄せる
+  const snap = new Uint8Array(256);
+  const ids = used ? [...used] : null;
+  for (let v = 0; v < 256; v++) snap[v] = ids ? ids.reduce((b, u) => (Math.abs(u - v) < Math.abs(b - v) ? u : b), ids[0] ?? v) : v;
+  for (let i = 0; i < W * H; i++) id[i] = color[i * 4 + 3] > 8 && idd[i * 4 + 3] > 127 ? snap[idd[i * 4]] : 0;
   return { color, id, W, H };
 }
 

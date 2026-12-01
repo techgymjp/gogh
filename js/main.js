@@ -3,6 +3,9 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { buildBedroom, scatter, setWallPose, PW, PH } from './bedroom.js';
 import { paintStarry, buildStarry, SW, SH } from './starry.js';
 import { sound } from './audio.js';
+import { buildDiorama } from './diorama.js';
+import { PAINTINGS } from './paintings.js';
+import { LEVELS, tierOf } from './levels.js';
 
 THREE.ColorManagement.enabled = false;
 
@@ -32,29 +35,33 @@ $('btn-mute').onclick = () => { sound.unlock(); sound.setMuted(!sound.muted); re
 renderMute();
 
 /* ---------- カンニング：本物の絵を3秒だけ ---------- */
-const REAL = {
-  bedroom: {
-    cap: 'フィンセント・ファン・ゴッホ《寝室》1889年　油彩・カンヴァス　73.6 × 92.3 cm　シカゴ美術館',
-    async urls() {
-      const out = [];
-      try {
-        const r = await fetch('https://api.artic.edu/api/v1/artworks/28560?fields=image_id');
-        const j = await r.json();
-        if (j?.data?.image_id) out.push(`https://www.artic.edu/iiif/2/${j.data.image_id}/full/843,/0/default.jpg`);
-      } catch { /* 次の候補へ */ }
-      out.push('https://commons.wikimedia.org/wiki/Special:FilePath/Vincent_van_Gogh_-_The_Bedroom_-_Google_Art_Project.jpg?width=1280');
-      return out;
-    },
-  },
-  starry: {
-    cap: 'フィンセント・ファン・ゴッホ《星月夜》1889年　油彩・カンヴァス　73.7 × 92.1 cm　ニューヨーク近代美術館',
-    async urls() { return ['https://commons.wikimedia.org/wiki/Special:FilePath/Van_Gogh_-_Starry_Night_-_Google_Art_Project.jpg?width=1280']; },
-  },
-};
+const commons = (f) => `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(f)}?width=1280`;
+async function realUrls(meta) {
+  const out = [];
+  const r = meta.real;
+  if (r.aic) {
+    try {
+      const j = await (await fetch(`https://api.artic.edu/api/v1/artworks/${r.aic}?fields=image_id`)).json();
+      if (j?.data?.image_id) out.push(`https://www.artic.edu/iiif/2/${j.data.image_id}/full/843,/0/default.jpg`);
+    } catch { /* 次の候補へ */ }
+  }
+  for (const f of r.files ?? []) out.push(commons(f));
+  if (r.search) {
+    try {
+      const q = `https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrnamespace=6&gsrlimit=3&gsrsearch=${encodeURIComponent(r.search)}&prop=imageinfo&iiprop=url&iiurlwidth=1280`;
+      const j = await (await fetch(q)).json();
+      const pages = Object.values(j?.query?.pages ?? {}).sort((x, y) => x.index - y.index);
+      for (const pg of pages) { const u = pg.imageinfo?.[0]?.thumburl ?? pg.imageinfo?.[0]?.url; if (u) out.push(u); }
+    } catch { /* 見つからない */ }
+  }
+  return out;
+}
+const capOf = (m) => `フィンセント・ファン・ゴッホ《${m.title}》${m.year}年　油彩・カンヴァス　${m.size[0]} × ${m.size[1]} cm　${m.museum}`;
 const realCache = {};
 function loadReal(name) {
+  const meta = LEVELS.find((l) => l.key === name);
   realCache[name] ??= (async () => {
-    for (const url of await REAL[name].urls()) {
+    for (const url of await realUrls(meta)) {
       const ok = await new Promise((res) => { const im = new Image(); im.referrerPolicy = 'no-referrer'; im.onload = () => res(true); im.onerror = () => res(false); im.src = url; });
       if (ok) return url;
     }
@@ -73,7 +80,7 @@ async function cheat() {
   if (!level || level.name !== name) return;
   cheats++;
   $('cheat-img').src = url;
-  $('cheat-cap').textContent = REAL[name].cap;
+  $('cheat-cap').textContent = capOf(level.meta);
   const bar = $('cheat-bar'); bar.style.transition = 'none'; bar.style.width = '100%';
   $('cheat').classList.remove('hidden');
   requestAnimationFrame(() => requestAnimationFrame(() => { bar.style.transition = 'width 3s linear'; bar.style.width = '0%'; }));
@@ -138,27 +145,40 @@ canvas.addEventListener('pointercancel', (e) => level?.up?.(e));
 addEventListener('keydown', (e) => level?.key?.(e));
 
 /* =========================================================
- * レベル1：アルルの寝室
+ * 置くパズル（ジオラマ各作品・アルルの寝室）
  * ========================================================= */
-let bedroomData = null;
-async function loadBedroom() {
-  if (bedroomData) return bedroomData;
-  showLoading(true, '寝室を描いています…');
-  bedroomData = await buildBedroom(renderer, (f, name) => setLoad(f, `${name} に絵の具を置いています`));
-  const th = $('thumb-bedroom');
-  th.style.backgroundImage = `url(${bedroomData.preview.toDataURL('image/jpeg', 0.8)})`;
-  th.classList.add('has-img');
+const cache = {};
+function setThumb(key, cv) {
+  try { thumbs[key] = cv.toDataURL('image/jpeg', 0.75); } catch { /* 描けない環境 */ }
+}
+const thumbs = {};
+async function loadPlace(meta) {
+  if (cache[meta.key]) return cache[meta.key];
+  showLoading(true, `《${meta.title}》を描いています…`);
+  let data;
+  if (meta.type === 'bedroom') {
+    const d = await buildBedroom(renderer, (f, name) => setLoad(f, `${name} に絵の具を置いています`));
+    const R = d.ROOM;
+    data = { ...d, kind: 'place', bounds: { x0: R.x0, x1: R.x1, z0: R.z0, z1: 0.2 },
+      walls: d.shell.children.filter((m) => m.userData.wall), wallItems: d.shell.children.filter((o) => o.userData.onWall),
+      freePose: { pos: new THREE.Vector3(0.6, 4.4, 4.3), target: new THREE.Vector3(0, 0.7, -1.7) },
+      scatter, aspect: PW / PH, orbit: { min: 0.8, max: 12, maxPolar: Math.PI * 0.49 }, bg: 0x15110e, lift: 0.9 };
+  } else {
+    data = await buildDiorama(renderer, PAINTINGS[meta.key], (f, name) => setLoad(f, `${name} に絵の具を置いています`));
+  }
+  setThumb(meta.key, data.preview);
+  cache[meta.key] = data;
   showLoading(false);
-  return bedroomData;
+  return data;
 }
 
-function bedroomLevel(data) {
-  const { root, cam, pieces, shell } = data;
+function placeLevel(data, meta) {
+  const { root, cam, pieces } = data;
   scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x15110e);
+  scene.background = new THREE.Color(data.bg);
   scene.add(root);
   // 散らばった先を先に決めておき、最初は正解の配置（＝絵）を見せる
-  scatter(pieces, (Math.random() * 1e9) | 0);
+  data.scatter(pieces, (Math.random() * 1e9) | 0);
   const outro = pieces.map((p) => ({ p, pos: p.group.position.clone(), quat: p.group.quaternion.clone(), wall: p.wall, rot: p.group.rotation.y, landed: false }));
   pieces.forEach((p) => {
     if (p.type === 'wall') setWallPose(p, p.home.wall, [p.home.pos.x, p.home.pos.y, p.home.pos.z]);
@@ -167,19 +187,19 @@ function bedroomLevel(data) {
     p.targetRot = p.home.rot; p.homeQuat = p.group.quaternion.clone();
     p.group.userData.hl.value = 0; p.group.userData.glow.value = 0;
   });
-  frameAspect = PW / PH;
+  frameAspect = data.aspect;
 
-  const freePose = { pos: new THREE.Vector3(0.6, 4.4, 4.3), target: new THREE.Vector3(0, 0.7, -1.7) };
+  const freePose = { pos: data.freePose.pos.clone(), target: data.freePose.target.clone() };
   const lookQuat = (pos, target) => new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(pos, target, new THREE.Vector3(0, 1, 0)));
   controls.target.copy(freePose.target);
-  controls.enablePan = true; controls.minDistance = 0.8; controls.maxDistance = 12;
-  controls.minPolarAngle = 0; controls.maxPolarAngle = Math.PI * 0.49;
+  controls.enablePan = true; controls.minDistance = data.orbit.min; controls.maxDistance = data.orbit.max;
+  controls.minPolarAngle = 0; controls.maxPolarAngle = data.orbit.maxPolar;
   controls.enabled = false;
   view.position.copy(cam.position); view.quaternion.copy(cam.quaternion);
   view.fov = frameFov(cam.fov); view.updateProjectionMatrix();
   showFrame(true);
   let intro = { phase: 'show', t: 0 };
-  toast('これが本来の《寝室》。よく覚えておいて…', 2600);
+  toast(`これが本来の《${meta.title}》。よく覚えておいて…`, 2600);
 
   function startScatter() {
     if (!intro || intro.phase !== 'show') return;
@@ -197,10 +217,10 @@ function bedroomLevel(data) {
       const e = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
       const g = o.p.group;
       g.position.lerpVectors(o.p.home.pos, o.pos, e);
-      g.position.y += Math.sin(Math.PI * k) * (o.p.type === 'floor' ? 0.9 : 0.35);
+      g.position.y += Math.sin(Math.PI * k) * (o.p.type === 'wall' ? 0.35 : data.lift);
       g.quaternion.slerpQuaternions(o.p.homeQuat, o.quat, e);
       o.p.targetRot = g.rotation.y;
-      if (k >= 1 && !o.landed) { o.landed = true; sfx[o.p.type === 'floor' ? 'drop' : 'hang'](); }
+      if (k >= 1 && !o.landed) { o.landed = true; sfx[o.p.type === 'wall' ? 'hang' : 'drop'](); }
       if (k < 1) all = false;
     });
     if (all && !tween) {
@@ -216,13 +236,13 @@ function bedroomLevel(data) {
     }
   }
 
-  const walls = shell.children.filter((m) => m.userData.wall);
+  const walls = data.walls ?? [];
   const floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  const planeOf = (p) => (p.type === 'air' ? new THREE.Plane(new THREE.Vector3(0, 1, 0), -p.home.pos.y) : floorPlane);
   let startTime = performance.now();
   let moves = 0, hints = 0, sel = null, drag = null, hover = null, eyeMode = false, won = false;
   let ghost = null;
 
-  $('hud-name').textContent = 'Ⅰ アルルの寝室';
   $('hud-help').textContent = '摘むと正しい向きに。正しい場所へ近づけるとピタッとはまります。重なり合う物は奥から順に（薄い名札はまだ置けない物）。空いた所をドラッグで視点を回転。迷ったら「画家の目」（Space）。';
   $('btn-eye').textContent = '画家の目';
   $('meter').classList.add('hidden');
@@ -239,7 +259,7 @@ function bedroomLevel(data) {
       chips.appendChild(c);
     }
     const done = pieces.filter((p) => p.locked).length;
-    $('hud-name').textContent = `Ⅰ アルルの寝室　${done} / ${pieces.length}`;
+    $('hud-name').textContent = `${meta.no}. ${meta.title}　${done} / ${pieces.length}`;
   }
   function select(p) {
     if (sel) sel.group.userData.hl.value = 0;
@@ -250,8 +270,9 @@ function bedroomLevel(data) {
   renderChips();
 
   // 壁の裏側から覗いているときは、その壁に付いた物を隠す（ドールハウス表示）
-  const wallItems = shell.children.filter((o) => o.userData.onWall);
+  const wallItems = data.wallItems ?? [];
   function wallVisible(w) {
+    if (!data.ROOM) return true;
     const v = view.position, R = data.ROOM;
     return w === 'back' ? v.z > R.z0 : w === 'left' ? v.x > R.x0 : w === 'right' ? v.x < R.x1 : true;
   }
@@ -263,9 +284,9 @@ function bedroomLevel(data) {
     if (p.locked) return true;
     const g = p.group;
     let ok = false, near = false;
-    if (p.type === 'floor') {
+    if (p.type !== 'wall') {
       const d = Math.hypot(g.position.x - p.home.pos.x, g.position.z - p.home.pos.z);
-      ok = near = d < 0.32;
+      ok = near = d < (p.snapR ?? 0.32);
     } else {
       ok = near = p.wall === p.home.wall && g.position.distanceTo(p.home.pos) < 0.28;
     }
@@ -357,9 +378,7 @@ function bedroomLevel(data) {
     flyTo(e.pos, e.quat, e.fov, 2.2, () => {
       showFrame(true);
       const sec = Math.round((performance.now() - startTime) / 1000);
-      $('win-title').textContent = '完成 ― アルルの寝室';
-      $('win-text').textContent = `${Math.floor(sec / 60)}分${sec % 60}秒・操作 ${moves} 回・ヒント ${hints} 回・カンニング ${cheats} 回。部屋のすべてが、画家の目から見た一枚の絵に戻りました。`;
-      $('win').classList.remove('hidden');
+      showWin(meta, `${Math.floor(sec / 60)}分${sec % 60}秒・操作 ${moves} 回・ヒント ${hints} 回・カンニング ${cheats} 回。すべてのピースが、画家の目から見た一枚の絵に戻りました。`);
     });
   }
 
@@ -370,7 +389,7 @@ function bedroomLevel(data) {
     look() {
       $('win').classList.add('hidden');
       won = false; eyeMode = true; exitEye();
-      toast('自由に部屋を歩き回れます。「画家の目」でいつでも絵に戻れます');
+      toast('自由に歩き回れます。「画家の目」でいつでも絵に戻れます');
     },
     resize() { if (eyeMode && !tween) { view.fov = frameFov(cam.fov); view.updateProjectionMatrix(); } },
     down(e) {
@@ -382,9 +401,10 @@ function bedroomLevel(data) {
       const p = hit.object.userData.piece;
       select(p); sfx.pick();
       // 摘んだ瞬間に正しい向きへ。床の家具は少し持ち上げる
-      if (p.type === 'floor') { p.targetRot = p.home.rot; p.group.position.y = 0.06; }
+      if (p.type !== 'wall') p.targetRot = p.home.rot;
+      if (p.type === 'floor') p.group.position.y = 0.06;
       canvas.setPointerCapture(e.pointerId);
-      const fp = ray.ray.intersectPlane(floorPlane, new THREE.Vector3());
+      const fp = ray.ray.intersectPlane(planeOf(p), new THREE.Vector3());
       drag = { p, id: e.pointerId, off: fp ? p.group.position.clone().sub(fp) : new THREE.Vector3(), wall: p.wall, woff: p.group.position.clone().sub(hit.point), moved: false };
       controls.enabled = false;
     },
@@ -399,13 +419,13 @@ function bedroomLevel(data) {
       const p = drag.p, g = p.group;
       pointerRay(e);
       drag.moved = true;
-      if (p.type === 'floor') {
-        const fp = ray.ray.intersectPlane(floorPlane, new THREE.Vector3());
+      if (p.type !== 'wall') {
+        const fp = ray.ray.intersectPlane(planeOf(p), new THREE.Vector3());
         if (!fp) return;
         fp.add(drag.off);
-        const m = p.r * 0.6;
-        g.position.x = THREE.MathUtils.clamp(fp.x, data.ROOM.x0 + m, data.ROOM.x1 - m);
-        g.position.z = THREE.MathUtils.clamp(fp.z, data.ROOM.z0 + m, 0.2);
+        const m = p.r * 0.6, B = data.bounds;
+        g.position.x = THREE.MathUtils.clamp(fp.x, B.x0 + m, B.x1 - m);
+        g.position.z = THREE.MathUtils.clamp(fp.z, B.z0 + m, B.z1);
       } else {
         const h = ray.intersectObjects(walls, false)[0];
         if (!h) return;
@@ -429,7 +449,7 @@ function bedroomLevel(data) {
       canvas.style.cursor = '';
       if (!eyeMode) controls.enabled = true;
       if (p.type === 'floor' && !p.locked) p.group.position.y = 0;
-      if (moved) { moves++; if (!check(p)) sfx[p.type === 'floor' ? 'drop' : 'hang'](); }
+      if (moved) { moves++; if (!check(p)) sfx[p.type === 'wall' ? 'hang' : 'drop'](); }
     },
     key(e) {
       if (e.key === ' ') { e.preventDefault(); this.eye(); }
@@ -440,7 +460,7 @@ function bedroomLevel(data) {
       for (const p of pieces) if (p.type === 'wall') p.group.visible = wallVisible(p.wall);
       for (const p of pieces) {
         const g = p.group;
-        if (p.type === 'floor' && !intro) g.rotation.y += (p.targetRot - g.rotation.y) * Math.min(1, dt * 14);
+        if (p.type !== 'wall' && !intro) g.rotation.y += (p.targetRot - g.rotation.y) * Math.min(1, dt * 14);
         if (p.locked && p.snapT < 1) {
           p.snapT = Math.min(1, p.snapT + dt * 3);
           g.position.lerpVectors(p.snapFrom, p.home.pos, 1 - (1 - p.snapT) ** 3);
@@ -468,14 +488,12 @@ async function loadStarry() {
   if (starryPaint) return starryPaint;
   showLoading(true, '星月夜を描いています…');
   starryPaint = await paintStarry((f) => setLoad(f, ['空のうねり', '星と月', '丘', '村と教会', '糸杉'][Math.min(4, (f * 5) | 0)] + ' を描いています'));
-  const th = $('thumb-starry');
-  th.style.backgroundImage = `url(${starryPaint.preview.toDataURL('image/jpeg', 0.8)})`;
-  th.classList.add('has-img');
+  setThumb('starry', starryPaint.preview);
   showLoading(false);
   return starryPaint;
 }
 
-function starryLevel(painted) {
+function starryLevel(painted, meta) {
   const S = buildStarry(painted, (Math.random() * 1e9) | 0);
   scene = new THREE.Scene();
   scene.background = new THREE.Color(0x070a16);
@@ -515,7 +533,7 @@ function starryLevel(painted) {
 
   let won = false, hints = 0, orb = null, best = 0;
   let t0 = performance.now();
-  $('hud-name').textContent = 'Ⅱ 星月夜';
+  $('hud-name').textContent = `${meta.no}. ${meta.title}`;
   $('hud-help').textContent = 'ドラッグで回り込み、ホイール / ピンチで前後に動いて、破片が一枚の絵に揃う一点を探そう。手前の糸杉と奥の空の「ずれ」が手がかり。';
   $('btn-eye').textContent = '手がかり';
   $('chips').innerHTML = '';
@@ -531,9 +549,7 @@ function starryLevel(painted) {
       showFrame(true);
       S.glow.value = 1;
       const sec = Math.round((performance.now() - t0) / 1000);
-      $('win-title').textContent = '完成 ― 星月夜';
-      $('win-text').textContent = `${Math.floor(sec / 60)}分${sec % 60}秒・ヒント ${hints} 回・カンニング ${cheats} 回。奥行き 13〜50 の間に散らばった破片が、この一点でだけ一枚の夜空になります。`;
-      $('win').classList.remove('hidden');
+      showWin(meta, `${Math.floor(sec / 60)}分${sec % 60}秒・ヒント ${hints} 回・カンニング ${cheats} 回。奥行き 13〜50 の間に散らばった破片が、この一点でだけ一枚の夜空になります。`);
     });
   }
 
@@ -578,19 +594,57 @@ function starryLevel(painted) {
   };
 }
 
-/* ---------- 画面遷移 ---------- */
-async function start(name) {
+/* ---------- 進みぐあい（一枚ずつ解いていく） ---------- */
+LEVELS.forEach((m, i) => { m.no = i + 1; m.index = i; });
+const unlockAll = new URLSearchParams(location.search).has('unlock');
+let cleared = new Set();
+try { cleared = new Set(JSON.parse(localStorage.getItem('gogh-cleared') || '[]')); } catch { /* 保存できない環境 */ }
+const saveCleared = () => { try { localStorage.setItem('gogh-cleared', JSON.stringify([...cleared])); } catch { /* 保存できない環境 */ } };
+const isOpen = (i) => unlockAll || i === 0 || cleared.has(LEVELS[i - 1].key);
+const nextLevel = () => LEVELS.find((m, i) => isOpen(i) && !cleared.has(m.key)) ?? null;
+
+function showWin(meta, text) {
+  const first = !cleared.has(meta.key);
+  cleared.add(meta.key); saveCleared();
+  const nx = LEVELS[meta.index + 1];
+  $('win-title').textContent = `完成 ―《${meta.title}》`;
+  $('win-text').textContent = text + (first && nx ? `　次の絵《${nx.title}》が解放されました。` : '') + (!nx ? '　すべての絵を元に戻しました。おめでとう！' : '');
+  $('win-next').classList.toggle('hidden', !nx);
+  $('win').classList.remove('hidden');
+}
+
+function renderGallery() {
+  const list = $('gallery'); list.innerHTML = '';
+  const nx = nextLevel();
+  $('btn-continue').textContent = nx ? `${cleared.size ? '続きから' : 'はじめる'}：${nx.no}.《${nx.title}》` : 'すべてクリア！好きな絵をもう一度';
+  $('btn-continue').disabled = !nx;
+  $('progress-text').textContent = `${cleared.size} / ${LEVELS.length} 枚 復元`;
+  LEVELS.forEach((m, i) => {
+    const open = isOpen(i), done = cleared.has(m.key);
+    const el = document.createElement('button');
+    el.className = 'lv' + (done ? ' done' : '') + (open ? '' : ' locked') + (m === nx ? ' next' : '');
+    el.disabled = !open;
+    const th = thumbs[m.key];
+    el.innerHTML = `<div class="lv-thumb" style="aspect-ratio:${m.size[1]}/${m.size[0]};${th && open ? `background-image:url(${th})` : ''}">${open ? (th ? '' : `<span>${m.no}</span>`) : '<span>🔒</span>'}</div>
+      <div class="lv-body"><small>${m.no} ・ ${tierOf(i)}${m.pieces ? ` ・ ${m.pieces}ピース` : ' ・ 破片'}</small><b>${open ? m.title : '？？？'}</b><small>${open ? `${m.year}年` : 'ひとつ前の絵を完成させると解放'}${done ? ' ・ ✓ 復元済み' : ''}</small></div>`;
+    if (open) el.addEventListener('click', () => { sound.unlock(); sound.sfx('click'); start(m.key); });
+    list.appendChild(el);
+  });
+}
+
+async function start(key) {
   level?.exit?.();
   level = null;
+  const meta = LEVELS.find((m) => m.key === key);
   $('win').classList.add('hidden');
   $('menu').classList.add('hidden');
   cheats = 0;
-  loadReal(name);
-  sound.play(name === 'starry' ? 'night' : 'day');
+  loadReal(key);
+  sound.play(meta.music);
   try {
-    if (name === 'bedroom') level = bedroomLevel(await loadBedroom());
-    else level = starryLevel(await loadStarry());
-    level.name = name;
+    if (meta.type === 'starry') level = starryLevel(await loadStarry(), meta);
+    else level = placeLevel(await loadPlace(meta), meta);
+    level.name = key; level.meta = meta;
     $('hud').classList.remove('hidden');
   } catch (err) {
     console.error(err);
@@ -601,11 +655,13 @@ function toMenu() {
   level?.exit?.(); level = null;
   scene = new THREE.Scene();
   $('hud').classList.add('hidden'); $('win').classList.add('hidden');
+  renderGallery();
   $('menu').classList.remove('hidden');
   sound.play('menu');
 }
 
-document.querySelectorAll('.card').forEach((c) => c.addEventListener('click', () => { sound.unlock(); sound.sfx('click'); start(c.dataset.level); }));
+renderGallery();
+$('btn-continue').addEventListener('click', () => { const nx = nextLevel(); if (nx) { sound.unlock(); start(nx.key); } });
 document.querySelectorAll('.btn').forEach((b) => b.addEventListener('click', () => sound.sfx('click')));
 sound.want = 'menu';
 $('btn-cheat').onclick = cheat;
@@ -613,7 +669,8 @@ $('btn-menu').onclick = toMenu;
 $('btn-eye').onclick = () => level?.eye?.();
 $('btn-hint').onclick = () => level?.hint?.();
 $('win-menu').onclick = toMenu;
-$('win-again').onclick = () => start(level?.name ?? 'bedroom');
+$('win-again').onclick = () => start(level?.name ?? LEVELS[0].key);
+$('win-next').onclick = () => { const nx = LEVELS[(level?.meta?.index ?? -1) + 1]; if (nx) start(nx.key); };
 $('win-look').onclick = () => level?.look?.();
 
 addEventListener('resize', () => {
