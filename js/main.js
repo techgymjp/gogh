@@ -467,6 +467,7 @@ function placeLevel(data, meta) {
     const p = rest[(Math.random() * rest.length) | 0];
     hints++;
     ghost = ghostOf(p, 0xffd36a, 0.4);
+    if (!p.recall) recall(p); // 隠れていても見つけられるよう、そのピースを目の前に呼び出す
     select(p);
     sfx.hint();
     toast(t('hintGlow', { name: tn(p.name) }));
@@ -856,7 +857,6 @@ function applyLang() {
   document.title = t('pageTitle');
   document.documentElement.lang = getLang();
   document.querySelectorAll('[data-i18n]').forEach((el) => { el.innerHTML = t(el.dataset.i18n); });
-  renderChipsBtn();
   document.querySelectorAll('[data-i18n-title]').forEach((el) => { el.title = t(el.dataset.i18nTitle); });
   document.querySelectorAll('[data-i18n-aria]').forEach((el) => { el.setAttribute('aria-label', t(el.dataset.i18nAria)); });
   const box = $('langs'); box.innerHTML = '';
@@ -876,10 +876,6 @@ $('btn-cheat').onclick = cheat;
 $('btn-menu').onclick = toMenu;
 $('btn-eye').onclick = () => level?.eye?.();
 $('btn-hint').onclick = () => level?.hint?.();
-// ピース一覧：ふだんは隠し、困ったときにボタンで出す
-function renderChipsBtn() { const hid = $('chips').classList.contains('hidden'); $('btn-chips').textContent = t(hid ? 'piecesShow' : 'piecesHide'); }
-$('btn-chips').onclick = () => { $('chips').classList.toggle('hidden'); renderChipsBtn(); sound.sfx('click'); };
-renderChipsBtn();
 $('win-menu').onclick = toMenu;
 $('win-again').onclick = () => start(level?.name ?? LEVELS[0].key);
 $('win-next').onclick = () => { const nx = LEVELS[(level?.meta?.index ?? -1) + 1]; if (nx) start(nx.key); };

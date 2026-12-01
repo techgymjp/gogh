@@ -34,13 +34,29 @@ function olive(seed) {
   return g;
 }
 function poppies(seed) {
-  const g = blades(260, [-1.6, 1.6, -1.0, 1.0], 0.7, [0xd8b040, 0xc89a30, 0x8aa040], seed, { w: 0.01 });
+  // ひなげしの群れ：麦の穂より少し高く咲く、赤い4枚の花びら（椀形）・黒い芯・緑の実・うなだれたつぼみ・ぎざぎざの葉
+  const g = new THREE.Group();
+  g.add(blades(90, [-1.4, 1.4, -0.8, 0.8], 0.45, [0x4a7a2a, 0x5a8a30, 0x3e6a24], seed, { w: 0.02, lean: 0.5 }));
   const R = rng(seed + 1);
-  const red = new THREE.MeshStandardMaterial({ color: 0xd8301e, roughness: 0.6 }), stem = new THREE.MeshStandardMaterial({ color: 0x5a8a30 });
-  for (let k = 0; k < 18; k++) {
-    const x = (R() - 0.5) * 3, z = (R() - 0.5) * 1.8, h = 0.4 + R() * 0.35;
-    const s = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.008, h, 5), stem); s.position.set(x, h / 2, z); g.add(s);
-    const f = new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 8), red); f.scale.y = 0.6; f.position.set(x, h, z); f.castShadow = true; g.add(f);
+  const red = new THREE.MeshStandardMaterial({ color: 0xe02a18, roughness: 0.55, side: THREE.DoubleSide, emissive: 0x400800, emissiveIntensity: 0.25 });
+  const dark = new THREE.MeshStandardMaterial({ color: 0x141010, roughness: 0.8 });
+  const pod = new THREE.MeshStandardMaterial({ color: 0x6a8a3a, roughness: 0.6 });
+  const stem = new THREE.MeshStandardMaterial({ color: 0x5a8a30, roughness: 0.8 });
+  const petalGeo = new THREE.SphereGeometry(0.13, 10, 6, -Math.PI / 4 + 0.05, Math.PI / 2 - 0.1, Math.PI * 0.42, Math.PI * 0.5);
+  for (let k = 0; k < 22; k++) {
+    const x = (R() - 0.5) * 2.6, z = (R() - 0.5) * 1.5, h = 0.85 + R() * 0.45;
+    const bend = (R() - 0.5) * 0.12;
+    const s = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.012, h, 5), stem); s.position.set(x + bend / 2, h / 2, z); s.rotation.z = -bend / h; s.castShadow = true; g.add(s);
+    const top = new THREE.Vector3(x + bend, h, z);
+    if (k % 5 === 4) { // うなだれたつぼみ
+      const bud = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), pod); bud.scale.set(0.8, 1.3, 0.8); bud.position.copy(top).add(new THREE.Vector3(0.04, -0.05, 0)); bud.rotation.z = 1.2; g.add(bud);
+      continue;
+    }
+    const fl = new THREE.Group(); fl.position.copy(top); fl.rotation.set((R() - 0.5) * 0.6, R() * 6.28, (R() - 0.5) * 0.6); g.add(fl);
+    const sc = 0.85 + R() * 0.4;
+    for (let i = 0; i < 4; i++) { const pt = new THREE.Mesh(petalGeo, red); pt.rotation.y = i * Math.PI / 2 + (R() - 0.5) * 0.2; pt.scale.set(sc, sc * (0.8 + R() * 0.3), sc); pt.position.y = 0.11 * sc; pt.castShadow = true; fl.add(pt); }
+    const c = new THREE.Mesh(new THREE.SphereGeometry(0.035 * sc, 10, 6), dark); c.scale.y = 0.5; c.position.y = 0.035 * sc; fl.add(c);
+    const sp = new THREE.Mesh(new THREE.CylinderGeometry(0.018 * sc, 0.022 * sc, 0.035 * sc, 8), pod); sp.position.y = 0.05 * sc; fl.add(sp);
   }
   return g;
 }
@@ -90,7 +106,7 @@ export async function buildWorldCypresses(renderer) {
     { name: '右の茂み', make: () => { const g = foliage([[0, '#2a5a2a'], [0.5, '#4a8a3a'], [1, '#7aaa4a']], 8, 3.2, 1.6, 0.6, 1.0, 175); return g; }, type: 'floor', pos: [11.5, 0, -16], rot: 0, r: 1.6, snapR: 1.4 },
     ...[[-20, -38], [-12, -40], [16, -40], [26, -36]].map(([x, z], i) => ({ name: `遠くの木（${i + 1}）`, make: () => tree([[0, '#2a4a2a'], [1, '#5a7a3a']], 4, 3, 160 + x), type: 'floor', pos: [x, 0, z], rot: 0, r: 1.6, snapR: 1.8 })),
     ...[0, 1, 2, 3].map((i) => ({ name: `奥の茂み（${i + 1}）`, make: () => hedge(i), type: 'floor', pos: [0, 0, 0], rot: 0, r: 3, snapR: 1.8, recenter: true })),
-    { name: '手前のひなげし', make: () => poppies(176), type: 'floor', pos: [5, 0, 2.5], rot: 0, r: 1.6, snapR: 1.2 },
+    { name: '手前のひなげし', make: () => poppies(176), type: 'floor', pos: [3.5, 0, 4], rot: 0, r: 1.5, snapR: 1.3 },
   ];
   const pieces = makePieces(root, defs, () => {});
   THREE.ColorManagement.enabled = cm;
