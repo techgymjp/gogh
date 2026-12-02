@@ -85,10 +85,14 @@ h1 { font-size: clamp(36px, 7vw, 64px); margin: 8px 0 12px; font-weight: 600; le
   box-sizing: content-box; border: 22px solid; border-image: linear-gradient(135deg, #f2d27a, #9c6a1e 30%, #f0cf72 55%, #7a4f14 80%, #e8c25e) 1;
   box-shadow: 0 0 0 200vmax rgba(9, 8, 12, 0.97), inset 0 0 18px rgba(0,0,0,.6); pointer-events: none; z-index: 3; transition: opacity .6s; }
 
-.toast { position: fixed; left: 50%; top: 92px; transform: translate(-50%, -10px); z-index: 30; opacity: 0;
-  background: rgba(20,18,26,.9); border: 1px solid var(--gold); padding: 10px 18px; border-radius: 14px; font-size: 14px;
-  transition: opacity .3s, transform .3s; pointer-events: none; max-width: calc(100% - 32px); text-align: center; }
+/* 案内は画面の下に大きめに（ピースを運ぶ画面の真ん中をふさがない） */
+.toast { position: fixed; left: 50%; bottom: max(18px, env(safe-area-inset-bottom)); transform: translate(-50%, 10px); z-index: 30; opacity: 0;
+  background: rgba(20,18,26,.88); border: 1px solid var(--gold); padding: 12px 22px; border-radius: 14px; font-size: 18px; font-weight: 600; line-height: 1.5;
+  transition: opacity .3s, transform .3s; pointer-events: none; width: max-content; max-width: min(720px, calc(100% - 32px)); text-align: center; }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
+@media (max-height: 500px) and (orientation: landscape) { .toast { font-size: 17px; padding: 10px 20px; bottom: max(12px, env(safe-area-inset-bottom)); } }
+/* バナー広告が出ている画面（ギャラリー・結果画面）では、その上に出す */
+body.app #menu:not(.hidden) ~ .toast, body.app:has(#win:not(.hidden)) .toast { bottom: 64px; }
 
 #win { position: fixed; left: 0; right: 0; bottom: 0; z-index: 25; display: flex; justify-content: center; padding: 16px; pointer-events: none; }
 .win-inner { pointer-events: auto; background: var(--panel); border: 1px solid var(--gold); border-radius: 16px; padding: 16px 22px;
