@@ -116,8 +116,7 @@ function plasterMaterial(seed) {
     x.fillStyle = 'rgba(150,135,110,0.9)'; x.beginPath(); x.ellipse(px, py, rw, rw * 0.6, R() * 3, 0, 7); x.fill();
     for (let s = 0; s < 14; s++) { x.fillStyle = ['#a89878', '#b8a888', '#988868'][(R() * 3) | 0]; x.beginPath(); x.ellipse(px + (R() - 0.5) * rw * 1.4, py + (R() - 0.5) * rw * 0.8, 5 + R() * 6, 3 + R() * 4, R() * 3, 0, 7); x.fill(); }
   }
-  const fine = noiseCanvas(256, seed + 3, [[32, 0.4], [64, 0.3], [128, 0.3]]);
-  const m = new THREE.MeshStandardMaterial({ map: tex(c), normalMap: normalMap(fine, 1.4), roughness: 0.95, vertexColors: true });
+    const m = new THREE.MeshStandardMaterial({ map: tex(c), roughness: 0.95, vertexColors: true }); // 法線マップは省く（スマホで重い）
   m.userData.tile = 4.2;
   return m;
 }
@@ -161,7 +160,7 @@ function ashlarMaterial(seed, tile = 2.4) {
   }
   // 雨の黒ずみ
   for (let k = 0; k < 40; k++) { const px = R() * N, py = R() * N, L = 30 + R() * 80; const g = x.createLinearGradient(0, py, 0, py + L); g.addColorStop(0, 'rgba(40,38,30,0.25)'); g.addColorStop(1, 'rgba(40,38,30,0)'); x.fillStyle = g; x.fillRect(px, py, 3 + R() * 8, L); }
-  const m = new THREE.MeshStandardMaterial({ map: tex(c), normalMap: normalMap(h, 2.5), roughness: 0.9, vertexColors: true });
+  const m = new THREE.MeshStandardMaterial({ map: tex(c), roughness: 0.9, vertexColors: true });
   m.userData.tile = tile;
   return m;
 }
@@ -197,7 +196,7 @@ function shutterMaterial(seed) {
   }
   x.fillStyle = '#d0d0cc'; for (const [a, b, cw, ch] of [[0, 0, 6, Hh], [W - 6, 0, 6, Hh], [0, 0, W, 8], [0, Hh - 8, W, 8], [0, Hh / 2 - 3, W, 6]]) x.fillRect(a, b, cw, ch);
   for (let k = 0; k < 160; k++) { x.fillStyle = R() < 0.5 ? 'rgba(255,255,255,0.25)' : 'rgba(40,30,20,0.25)'; x.fillRect(R() * W, R() * Hh, 1 + R() * 4, 1 + R() * 2); } // 剥げた塗装
-  return new THREE.MeshStandardMaterial({ map: tex(c), normalMap: normalMap(h, 2.5), roughness: 0.8, vertexColors: true });
+  return new THREE.MeshStandardMaterial({ map: tex(c), roughness: 0.8, vertexColors: true });
 }
 /** 板戸：縦の板と、打ち付けた横木 */
 function doorMaterial(seed) {
@@ -229,8 +228,7 @@ function leafMaterial(seed, stops, tile = 1.6) {
   const c = colorize(noiseCanvas(N, seed, [[8, 0.3], [32, 0.35], [64, 0.35]]), stops);
   const x = c.getContext('2d');
   for (let k = 0; k < 2600; k++) { x.fillStyle = R() < 0.55 ? 'rgba(255,255,240,0.16)' : 'rgba(0,0,0,0.3)'; x.beginPath(); x.ellipse(R() * N, R() * N, 1.5 + R() * 2.5, 0.8 + R(), R() * 3, 0, 7); x.fill(); }
-  const nm = normalMap(noiseCanvas(N, seed + 1, [[32, 0.4], [64, 0.3], [128, 0.3]]), 2.5);
-  const m = new THREE.MeshStandardMaterial({ map: tex(c), normalMap: nm, normalScale: new THREE.Vector2(0.6, 0.6), roughness: 0.9, vertexColors: true });
+  const m = new THREE.MeshStandardMaterial({ map: tex(c), roughness: 0.9, vertexColors: true });
   return m;
 }
 function barkMaterial(seed) {
@@ -541,7 +539,7 @@ function churchNave() {
   K.tint('#5a4030'); K.box(M.door, 0.12, 4.0, 2.3, FX - 0.42, 2.0 + 0.5, 0);
   K.tint('#e0d8c4'); K.box(M.ashlar, 0.2, 0.5, 3.1, FX - 0.45, 4.75, 0);
   for (let k = 0; k < 3; k++) K.box(M.ashlar, 2.2 - k * 0.55, 0.17 * (k + 1), 8.6, FX - 0.4 - (2.2 - k * 0.55) / 2, 0.17 * (k + 1) / 2, 0);
-  return K.build(false, true);
+  return K.build(false, false); // 月の影は手前の丘だけなので、受けない（描画を軽く）
 }
 function churchTower() {
   const M = mats(), K = kit(); K.place(TX, 0, TZ, 0);
@@ -572,7 +570,7 @@ function churchTower() {
   // 軒の蛇腹と低い胸壁
   K.tint('#c8bea6'); K.box(M.ashlar, TS + 0.7, 0.55, TS + 0.7, 0, TH - 0.1, 0);
   for (const s of [-1, 1]) { K.box(M.ashlar, TS + 0.7, 0.8, 0.28, 0, TH + 0.55, s * (TS / 2 + 0.21)); K.box(M.ashlar, 0.28, 0.8, TS + 0.14, s * (TS / 2 + 0.21), TH + 0.55, 0); }
-  return K.build(false, true);
+  return K.build(false, false); // 月の影は手前の丘だけなので、受けない（描画を軽く）
 }
 function churchSpire() {
   const M = mats(), K = kit(); K.place(TX, TH, TZ, 0);
@@ -601,7 +599,7 @@ function churchSpire() {
   K.cyl(M.iron, 0.05, 0.06, 2.6, 6, 0, SP + 0.7 + 1.2, 0);
   K.box(M.iron, 1.0, 0.08, 0.08, 0, SP + 0.7 + 1.9, 0);
   K.geo(new THREE.SphereGeometry(0.18, 10, 8), M.iron, 0, SP + 0.7 + 0.5, 0);
-  return K.build(false, true);
+  return K.build(false, false); // 月の影は手前の丘だけなので、受けない（描画を軽く）
 }
 
 /* =========================================================
@@ -650,7 +648,7 @@ function lumpGeo(k, detail = 2) {
 /** 一本の糸杉（ピース用）：幹と、細かな房をまとう（InstancedMesh） */
 function cypressTree(h, w, seed, extra = []) {
   const M = mats(), g = new THREE.Group(), R = rng(seed);
-  const cypT = M.cypT ??= (() => { const m = M.cyp.clone(); m.vertexColors = false; m.normalMap = null; return m; })();
+  const cypT = M.cypT ??= (() => { const m = M.cyp.clone(); m.vertexColors = false; return m; })();
   const barkM = M.barkT ??= (() => { const m = M.bark.clone(); m.vertexColors = false; m.color.set('#7a7064'); return m; })();
   const trees = [[0, 0, h, w, seed], ...extra];
   const tuftGeo = lumpGeo(5, 0);
@@ -720,7 +718,7 @@ function oliveGrove() {
   const M = mats(), K = kit(), R = rng(741); K.place(0, 0, 0, 0);
   // 実際のオリーブ畑：6〜7m間隔の格子（ずれと欠けがある）
   for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) { if (R() < 0.08) continue; olive(K, M, (i - 1.5) * 6.4 + (R() - 0.5) * 0.8, 0, (j - 1) * 6.4 + (R() - 0.5) * 0.8, 0.85 + R() * 0.3, R); }
-  return K.build(false, true);
+  return K.build(false, false); // 月の影は手前の丘だけなので、受けない（描画を軽く）
 }
 function frontGrove() {
   // 丘のふもとの木立：アーモンドと桑の木、ガリーグの茂み（ケルメスナラ）、若いオリーブ
@@ -729,28 +727,28 @@ function frontGrove() {
   olive(K, M, 0.6, 0, 3.4, 0.9, R); olive(K, M, -5.6, 0, -2.4, 0.8, R);
   K.tint('#c0ccb0');
   for (let k = 0; k < 9; k++) { const g = lumpGeo(k % 6, 1), r = 0.6 + R() * 0.6; g.scale(r * 1.3, r * 0.8, r * 1.3); K.geo(g, M.leaf, (R() - 0.5) * 12, r * 0.45, (R() - 0.5) * 8); }
-  return K.build(false, true);
+  return K.build(false, false); // 月の影は手前の丘だけなので、受けない（描画を軽く）
 }
 function villageTrees() {
   // 村の広場と庭の木：プラタナス、糸杉、桑
   const M = mats(), K = kit(), R = rng(743); K.place(0, 0, 0, 0);
   broadTree(K, M, -3.5, 0, 1.5, 1.25, R); broadTree(K, M, 3.5, 0, 2.5, 1.15, R); broadTree(K, M, 0.5, 0, -3.5, 1.05, R);
   slimCypress(K, M, -6.2, 0, -2.5, 11, 2.0, 751); slimCypress(K, M, 6.8, 0, -3.2, 9, 1.7, 752);
-  return K.build(false, true);
+  return K.build(false, false); // 月の影は手前の丘だけなので、受けない（描画を軽く）
 }
 
 /* =========================================================
  * 家並みのピース：前の通りに面した列と、背中合わせに建つ後ろの列（裏通りに面する）
  * ========================================================= */
 const CLUSTERS = {
+  '奥の家並み（2）': { x: 28, z: -94, rot: -0.04, seed: 818 },
+  '奥の家並み（1）': { x: -24, z: -82, rot: 0.02, seed: 817 },
+  '左の家並み（2）': { x: -46, z: -72, rot: 0.1, seed: 815 },
+  '右の家並み（2）': { x: 42, z: -73, rot: -0.06, seed: 816 },
   '左の家並み（1）': { x: -38, z: -48, rot: 0.06, seed: 811 },
   '中央の家並み（1）': { x: -13, z: -49, rot: -0.03, seed: 812 },
   '中央の家並み（2）': { x: 12, z: -48, rot: 0.04, seed: 813 },
   '右の家並み（1）': { x: 37, z: -50, rot: -0.1, seed: 814 },
-  '左の家並み（2）': { x: -46, z: -72, rot: 0.1, seed: 815 },
-  '右の家並み（2）': { x: 42, z: -73, rot: -0.06, seed: 816 },
-  '奥の家並み（1）': { x: -24, z: -82, rot: 0.02, seed: 817 },
-  '奥の家並み（2）': { x: 28, z: -94, rot: -0.04, seed: 818 },
 };
 function cluster(name) {
   const c = CLUSTERS[name], M = mats(), K = kit();
@@ -759,7 +757,7 @@ function cluster(name) {
   // 前の列（正面は画家の側の通りへ）と、後ろの列（裏の通りへ向く）
   streetRows(K, M, c.x, c.z, [{ x0: -w1, x1: w1, z: 0, rot: c.rot }], c.seed, { lit: 0.45 });
   streetRows(K, M, c.x + Math.sin(c.rot) * -9.5, c.z - 19.5 * Math.cos(c.rot), [{ x0: -w2, x1: w2, z: 0, rot: c.rot + Math.PI, D: 8 }], c.seed + 1, { lit: 0.2 });
-  return K.build(false, true);
+  return K.build(false, false); // 月の影は手前の丘だけなので、受けない（描画を軽く）
 }
 
 /* =========================================================
@@ -989,12 +987,12 @@ function staticVillage() {
   }
   K.place(0, 0, 0, 0);
   // 防風の糸杉の列（ミストラルよけ）
-  for (const [x0, x1, z, sp] of [[-150, -60, -24, 2.4], [55, 150, -30, 2.3], [-140, -70, -86, 2.6], [76, 150, -92, 2.5], [-60, 60, -128, 2.8]]) for (let x = x0; x < x1; x += sp * (0.85 + R() * 0.3)) { const zz = z + (R() - 0.5) * 0.6; slimCypress(K, M, x, H(x, zz) - 0.2, zz, 8 + R() * 4, 1.7 + R() * 0.5, 800 + ((x * 7) | 0)); }
+  for (const [x0, x1, z, sp] of [[-150, -76, -22, 2.4], [80, 150, -30, 2.3], [-140, -70, -86, 2.6], [76, 150, -92, 2.5], [-60, 60, -128, 2.8]]) for (let x = x0; x < x1; x += sp * (0.85 + R() * 0.3)) { const zz = z + (R() - 0.5) * 0.6; slimCypress(K, M, x, H(x, zz) - 0.2, zz, 8 + R() * 4, 1.7 + R() * 0.5, 800 + ((x * 7) | 0)); }
   // オリーブ畑（谷のはずれと、奥の丘の段々）
-  for (const [cx, cz, ni, nj] of [[-80, -42, 6, 3], [86, -48, 6, 3], [-60, -142, 8, 3], [56, -146, 7, 3], [-110, -100, 5, 4], [112, -104, 5, 4]]) for (let i = 0; i < ni; i++) for (let j = 0; j < nj; j++) { const x = cx + (i - ni / 2) * 6.5 + (R() - 0.5), z = cz + (j - nj / 2) * 6.5 + (R() - 0.5); olive(K, M, x, H(x, z), z, 0.9 + R() * 0.2, R, false); }
+  for (const [cx, cz, ni, nj] of [[-108, -40, 6, 3], [112, -46, 6, 3], [-60, -142, 8, 3], [56, -146, 7, 3], [-110, -100, 5, 4], [112, -104, 5, 4]]) for (let i = 0; i < ni; i++) for (let j = 0; j < nj; j++) { const x = cx + (i - ni / 2) * 6.5 + (R() - 0.5), z = cz + (j - nj / 2) * 6.5 + (R() - 0.5); olive(K, M, x, H(x, z), z, 0.9 + R() * 0.2, R, false); }
   // 村の中と周りの木
   for (const [x, z] of [[-55, -62], [-30, -60], [-4, -62], [25, -62], [54, -64], [-58, -88], [-36, -92], [14, -102], [52, -90], [-14, -100], [-50, -112], [26, -124], [0, -56], [-26, -110], [60, -112]]) { if (R() < 0.3) slimCypress(K, M, x, 0, z, 9 + R() * 4, 1.8, 900 + x); else broadTree(K, M, x + (R() - 0.5) * 3, 0, z + (R() - 0.5) * 3, 0.9 + R() * 0.4, R, false); }
-  return K.build(false, true);
+  return K.build(false, false); // 月の影は手前の丘だけなので、受けない（描画を軽く）
 }
 
 export async function buildWorldStarry(renderer) {
@@ -1008,22 +1006,23 @@ export async function buildWorldStarry(renderer) {
   const md = skyDir(27, 31, 1);
   const moonL = new THREE.DirectionalLight(0xc0ccf0, 1.05);
   moonL.target.position.set(-3, 4, 6); moonL.position.copy(moonL.target.position).addScaledVector(md, 70);
-  moonL.castShadow = true; moonL.shadow.mapSize.set(2048, 2048); moonL.shadow.bias = -0.0006; moonL.shadow.normalBias = 0.04;
+  moonL.castShadow = true; moonL.shadow.mapSize.set(1024, 1024); moonL.shadow.bias = -0.0006; moonL.shadow.normalBias = 0.04;
   Object.assign(moonL.shadow.camera, { left: -22, right: 22, top: 22, bottom: -22, near: 1, far: 150 });
   root.add(moonL, moonL.target);
 
   const cyX = -5.0, cyZ = 3.0, cy2X = -3.2, cy2Z = -1.0;
   const CH = { x: 2, z: -96, rot: 0.08 };
   const defs = [
-    { name: '大きな糸杉', make: () => cypressTree(20, 3.0, 821, [[1.1, -0.7, 15, 2.2, 825]]), type: 'floor', pos: [cyX, H(cyX, cyZ) - 0.3, cyZ], rot: 0, r: 2.0, snapR: 1.8, scatterY: 0 },
-    { name: '小さな糸杉', make: () => cypressTree(10.5, 2.2, 822), type: 'floor', pos: [cy2X, H(cy2X, cy2Z) - 0.2, cy2Z], rot: 0, r: 1.3, snapR: 1.4, scatterY: 0 },
+    // 奥から手前の順（画家の目から見て重なる物は奥から置くので、手前の糸杉は最後）
     { name: '教会の身廊', make: () => churchNave(), type: 'floor', pos: [CH.x, 0, CH.z], rot: CH.rot, r: 5.5, snapR: 3.2, recenter: true },
     { name: '教会の塔', make: () => churchTower(), type: 'floor', pos: [CH.x, 0, CH.z], rot: CH.rot, r: 2.4, snapR: 2.2, recenter: true },
     { name: '教会の尖塔', make: () => churchSpire(), type: 'floor', pos: [CH.x, 0, CH.z], rot: CH.rot, r: 2.0, snapR: 2.0, recenter: true, needs: ['教会の塔'] },
     ...Object.keys(CLUSTERS).map((name) => ({ name, make: () => cluster(name), type: 'floor', pos: [0, 0, 0], rot: 0, r: 4.6, snapR: 3.0, recenter: true })),
-    { name: '手前の木立', make: () => frontGrove(), type: 'floor', pos: [17, 0, -24], rot: 0.2, r: 3.4, snapR: 2.4 , scatterY: 0 },
     { name: '村の木立', make: () => villageTrees(), type: 'floor', pos: [22, 0, -78], rot: 0, r: 3.4, snapR: 2.6, scatterY: 0 },
     { name: 'オリーブの林', make: () => oliveGrove(), type: 'floor', pos: [33, 0, -36], rot: 0.1, r: 4.2, snapR: 2.8, scatterY: 0 },
+    { name: '手前の木立', make: () => frontGrove(), type: 'floor', pos: [17, 0, -24], rot: 0.2, r: 3.4, snapR: 2.4 , scatterY: 0 },
+    { name: '小さな糸杉', make: () => cypressTree(10.5, 2.2, 822), type: 'floor', pos: [cy2X, H(cy2X, cy2Z) - 0.2, cy2Z], rot: 0, r: 1.3, snapR: 1.4, scatterY: 0 },
+    { name: '大きな糸杉', make: () => cypressTree(20, 3.0, 821, [[1.1, -0.7, 15, 2.2, 825]]), type: 'floor', pos: [cyX, H(cyX, cyZ) - 0.3, cyZ], rot: 0, r: 2.0, snapR: 1.8, scatterY: 0 },
   ];
   const pieces = makePieces(root, defs, () => {});
   THREE.ColorManagement.enabled = cm;
@@ -1037,9 +1036,9 @@ export async function buildWorldStarry(renderer) {
   return {
     kind: 'place', free: true, realistic: true, night: true, root, cam, pieces, preview,
     update: (dt) => { tt += dt; twinkle.forEach((s, i) => { s.material.opacity = 0.32 + 0.12 * Math.sin(tt * (1.3 + (i % 5) * 0.37) + i * 1.7); }); },
-    bounds: { x0: -44, x1: 50, z0: -44, z1: -10 },
+    bounds: { x0: -66, x1: 72, z0: -44, z1: -10 },
     walls: [], wallItems: [],
-    scatter: (ps, seed) => scatterFloor(ps, seed, { x0: -40, x1: 46, z0: -40, zMax: -13, gap: 3.0, minHome: 7 }),
+    scatter: (ps, seed) => scatterFloor(ps, seed, { x0: -62, x1: 68, z0: -41, zMax: -12, gap: 4.0, minHome: 7 }),
     aspect: 92.1 / 73.7, bg: 0x0a1430, lift: 3, pivotDist: 34,
     camBox: { x0: -70, x1: 70, y0: 1.5, y1: 45, z0: -120, z1: 30 },
     freeTarget: new THREE.Vector3(4, 2, -34), playOffset: new THREE.Vector3(0, 14, 30), freeMaxDist: 70,
