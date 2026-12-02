@@ -15,6 +15,8 @@ public class MainActivity extends BridgeActivity {
         // プレイ中に画面が暗くならないようにする
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         hideSystemBars();
+        // 端末の「文字サイズ」設定で画面の文字が拡大され、レイアウトが崩れないようにする
+        getBridge().getWebView().getSettings().setTextZoom(100);
     }
 
     @Override

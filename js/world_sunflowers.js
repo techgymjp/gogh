@@ -255,15 +255,32 @@ function makeVase(m) {
 }
 
 function makeRoom(m) {
+  // 黄色い壁の部屋。絵に見えるのは壁際の台の一角だけだが、少し引いても見渡せるよう、部屋全体を作る
+  const W = 7.2, D0 = -0.55, D1 = 6.5, H = 3.4, D = D1 - D0, CZ = (D0 + D1) / 2;
   const g = new THREE.Group();
   const plane = (w, h, mat) => { const p = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat); p.receiveShadow = true; return p; };
-  const back = plane(2.8, 4.4, m.wall); back.position.set(0, 2.2, -0.55); g.add(back);
-  for (const s of [-1, 1]) { const w = plane(5.2, 4.4, m.wall); w.position.set(s * 1.4, 2.2, 2.05); w.rotation.y = -s * Math.PI / 2; g.add(w); }
-  const fl = plane(2.8, 5.2, m.floor); fl.rotation.x = -Math.PI / 2; fl.position.set(0, 0, 2.05); g.add(fl);
-  const ceil = plane(2.8, 5.2, m.wall); ceil.rotation.x = Math.PI / 2; ceil.position.set(0, 4.4, 2.05); g.add(ceil);
+  const back = plane(W, H, m.wall); back.position.set(0, H / 2, D0); g.add(back);
+  for (const s of [-1, 1]) { const w = plane(D, H, m.wall); w.position.set(s * W / 2, H / 2, CZ); w.rotation.y = -s * Math.PI / 2; g.add(w); }
+  const front = plane(W, H, m.wall); front.position.set(0, H / 2, D1); front.rotation.y = Math.PI; g.add(front);
+  const fl = plane(W, D, m.floor); fl.rotation.x = -Math.PI / 2; fl.position.set(0, 0, CZ); g.add(fl);
+  const ceil = plane(W, D, m.wall); ceil.rotation.x = Math.PI / 2; ceil.position.set(0, H, CZ); g.add(ceil);
+  // 壁際の台（天板・前板・側板で囲んだ低い戸棚）
   g.add(box(2.8, 0.05, 0.95, m.table, 0, TABLE_Y - 0.025, -0.08));   // 天板
   g.add(box(2.8, TABLE_Y - 0.05, 0.03, m.table, 0, (TABLE_Y - 0.05) / 2, 0.38)); // 前板
+  for (const s of [-1, 1]) g.add(box(0.03, TABLE_Y - 0.05, 0.93, m.table, s * 1.385, (TABLE_Y - 0.05) / 2, -0.08)); // 側板
   g.add(box(2.8, 0.006, 0.01, m.redLine, 0, TABLE_Y + 0.003, -0.545)); // 壁と天板の境の赤い線
+  // 幅木（壁の足もと）
+  for (const x of [-(W / 2 + 1.4) / 2, (W / 2 + 1.4) / 2]) g.add(box(W / 2 - 1.4, 0.12, 0.02, m.table, x, 0.06, D0 + 0.01));
+  for (const s of [-1, 1]) g.add(box(0.02, 0.12, D, m.table, s * (W / 2 - 0.01), 0.06, CZ));
+  g.add(box(W, 0.12, 0.02, m.table, 0, 0.06, D1 - 0.01));
+  // 右の壁の木の扉
+  const dz = 3.6;
+  g.add(box(0.06, 2.1, 0.06, m.table, W / 2 - 0.03, 1.05, dz - 0.5));
+  g.add(box(0.06, 2.1, 0.06, m.table, W / 2 - 0.03, 1.05, dz + 0.5));
+  g.add(box(0.06, 0.08, 1.06, m.table, W / 2 - 0.03, 2.12, dz));
+  g.add(box(0.04, 2.06, 0.94, m.table, W / 2 - 0.02, 1.03, dz));
+  for (const y of [0.55, 1.45]) g.add(box(0.06, 0.62, 0.7, m.table, W / 2 - 0.04, y, dz));
+  g.add(box(0.06, 0.04, 0.04, m.redLine, W / 2 - 0.08, 1.0, dz - 0.36)); // 取っ手
   return g;
 }
 
@@ -330,7 +347,7 @@ export async function buildWorldSunflowers(renderer) {
     walls: [], wallItems: [],
     scatter: (ps, seed) => scatterFloor(ps, seed, { x0: -0.8, x1: 0.8, z0: -0.1, zMax: 0.3, gap: 0.28, minHome: 0.3, avoidX: 0.26, lieZ: [-0.42, -0.3] }),
     aspect: 73 / 95, bg: 0x2a200e, lift: 0.25, pivotDist: 1.5,
-    camBox: { x0: -1.3, x1: 1.3, y0: 0.9, y1: 2.6, z0: 0.45, z1: 4.4 }, freeMaxDist: 5.5,
+    camBox: { x0: -3.2, x1: 3.2, y0: 0.9, y1: 3.0, z0: 0.45, z1: 6.1 }, camBoxWide: true, freeMaxDist: 5.5, // 部屋の中なら少し引いて見渡せる
     freeTarget: new THREE.Vector3(0, TABLE_Y + 0.2, -0.05), playOffset: new THREE.Vector3(0.15, 0.75, 1.75),
   };
 }

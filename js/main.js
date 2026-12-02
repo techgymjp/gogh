@@ -278,7 +278,8 @@ function placeLevel(data, meta) {
     pivot.copy(data.freeTarget);
     playPos.copy(pivot).add(data.playOffset ?? new THREE.Vector3(0.9, 0.85, 1.9));
     controls.target.copy(pivot);
-    controls.minDistance = 0.3; controls.maxDistance = data.freeMaxDist ?? 4.2;
+    // 少し引いて全体を見渡せるよう、離れられる距離を長めにとる（動ける範囲は各世界の camBox まで）
+    controls.minDistance = 0.3; controls.maxDistance = (data.freeMaxDist ?? 4.2) * 1.8;
     controls.minAzimuthAngle = -Infinity; controls.maxAzimuthAngle = Infinity;
     controls.minPolarAngle = 0.25; controls.maxPolarAngle = Math.PI * 0.62;
     // 縦長の画面（スマホ）では視野を広げ、横方向にも十分見えるように
@@ -419,8 +420,7 @@ function placeLevel(data, meta) {
       // 奥にあるものが先。手前のものはまだはまらない
       if (performance.now() - orderToastAt > 2500) {
         orderToastAt = performance.now();
-        toast(t('placeHereButFirst', { names: tnames(blockers(p).map((q) => q.name)) }), 3000);
-        sfx.near();
+        sfx.near(); // 文字の案内は出さない（橙色の光と音だけで知らせる）
       }
       return false;
     }
@@ -548,7 +548,7 @@ function placeLevel(data, meta) {
         drag = { p, id: e.pointerId, plane, offset: p.group.position.clone().sub(hit.point).multiplyScalar(0.4), goal: p.group.position.clone(), magnet: false, moved: false };
       }
       if (!blockers(p).length) showTarget(p);
-      else { showBlockers(p); toast(t('orangeFirst', { names: tnames(blockers(p).map((q) => q.name)) }), 3000); }
+      else showBlockers(p); // 先に置く物を橙色に光らせるだけ（文字の案内は出さない）
       controls.enabled = false;
     },
     move(e) {
@@ -889,7 +889,12 @@ function renderGallery() {
 
 async function start(key) {
   sound.unlock(); // 音はページを開いたときに準備済み。ここで鳴らせる状態にする
-  if (!sound.loaded && sound.ready) { showLoading(true, t('loadingSound')); await sound.ready; }
+  // この絵の曲がまだ録音中なら少しだけ待つ（長くかかるときは先に始め、曲はできしだいフェードインする）
+  const meta0 = LEVELS.find((m) => m.key === key);
+  if (sound.trackReady && !sound.buffers?.[meta0.music]) {
+    showLoading(true, t('loadingSound'));
+    await Promise.race([sound.need(meta0.music), new Promise((r) => setTimeout(r, 1500))]);
+  }
   level?.exit?.();
   level = null;
   const meta = LEVELS.find((m) => m.key === key);

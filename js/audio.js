@@ -65,25 +65,48 @@ class Sound {
     const nd = this.noise.getChannelData(0);
     for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
     this.buffers = {};
+    // BGM は 1 曲ずつ録音する。いま必要な曲（need で指定）から先に作り、遊ぶのは待たせない
+    this.trackReady = {};
+    this.queue = ['menu', 'day', 'night'];
+    for (const name of this.queue) this.trackReady[name] = new Promise((res) => { (this.resolvers ??= {})[name] = res; });
     this.ready = (async () => {
-      for (const name of ['menu', 'day', 'night']) {
+      while (this.queue.length) {
+        const name = this.queue.shift();
+        await new Promise((r) => setTimeout(r, 0)); // 描画や操作に順番を譲る
         try { this.buffers[name] = await this.renderTrack(name); } catch (e) { console.warn('BGM render failed', name, e); }
+        this.resolvers[name]();
       }
       this.loaded = true;
     })();
   }
 
+  /** この曲を先に録音する（まだなら順番を前に出す） */
+  need(name) {
+    const i = this.queue?.indexOf(name) ?? -1;
+    if (i > 0) { this.queue.splice(i, 1); this.queue.unshift(name); }
+    return this.trackReady?.[name] ?? Promise.resolve();
+  }
+
   /** BGMを1周分（16小節×2回）あらかじめ録音してバッファにする。終わりの余韻は頭に重ねて継ぎ目なくループ */
   async renderTrack(name) {
     const bpm = name === 'night' ? 76 : 138, sb = 60 / bpm, beats = 96, loop = beats * sb, tail = 3.5;
-    const sr = this.ctx.sampleRate, OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    // 録音は 22.05kHz で行う（スマホでも数秒で終わるように。再生時に自動で変換される）
+    const sr = 22050, OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
     const oc = new OAC(1, Math.ceil((loop + tail) * sr), sr);
     const r = Object.create(this); r.ctx = oc;
     const music = oc.createGain(); music.connect(oc.destination);
     const tr = { name, music, bus: music, pass: 0 };
-    for (let b = 0; b < beats; b++) {
-      const bar = Math.floor(b / 3) % 16, inBar = b % 3; tr.pass = Math.floor(b / 48);
-      if (name === 'night') r.nightBeat(tr, b * sb, bar, inBar, sb); else r.dayBeat(tr, b * sb, bar, inBar, sb);
+    const make = (b0) => {
+      for (let b = b0; b < Math.min(beats, b0 + 3); b++) {
+        const bar = Math.floor(b / 3) % 16, inBar = b % 3; tr.pass = Math.floor(b / 48);
+        if (name === 'night') r.nightBeat(tr, b * sb, bar, inBar, sb); else r.dayBeat(tr, b * sb, bar, inBar, sb);
+      }
+    };
+    // 音符は鳴る直前に作る（最初に全部作ると、まだ鳴らない音のフィルターまで曲の最初から計算されて、とても遅くなる）
+    make(0);
+    for (let b0 = 3; b0 < beats; b0 += 3) {
+      const at = Math.floor(Math.max(0, b0 * sb - 0.1) * sr / 128) * 128 / sr;
+      oc.suspend(at).then(() => { make(b0); oc.resume(); });
     }
     const buf = await oc.startRendering();
     const d = buf.getChannelData(0), L = Math.floor(loop * sr);
@@ -213,7 +236,7 @@ class Sound {
       src.start(c.currentTime + 0.05); tr.nodes.push(src); tr.src = src;
     };
     this.track = tr;
-    if (this.buffers?.[name]) startBuf(); else this.ready?.then(startBuf);
+    if (this.buffers?.[name]) startBuf(); else this.need(name).then(startBuf);
   }
 
   schedule(tr) {
