@@ -61,6 +61,8 @@ const UI = {
   adFail: { ja: '広告を読み込めませんでした。少し待ってからもう一度どうぞ', en: 'Could not load the ad. Please try again in a moment', nl: 'De advertentie kon niet worden geladen. Probeer het zo opnieuw' },
   backAgain: { ja: 'もう一度押すとギャラリーに戻ります', en: 'Press back again to return to the gallery', nl: 'Druk nogmaals op terug om naar de galerij te gaan' },
   shareCheats: { ja: '（カンニング {n} 回）', en: ' (peeked {n} times)', nl: ' ({n} keer gespiekt)' },
+  toLandscape: { ja: '⟳ 横画面にする', en: '⟳ Landscape', nl: '⟳ Liggend' },
+  toPortrait: { ja: '⟳ 縦画面にする', en: '⟳ Portrait', nl: '⟳ Staand' },
   copied: { ja: 'リンクをコピーしました', en: 'Link copied', nl: 'Link gekopieerd' },
   shareText: { ja: 'ゴッホの《{t}》を3Dの世界から復元しました！', en: 'I restored Van Gogh\'s "{t}" from a 3D world!', nl: 'Ik heb Van Goghs "{t}" uit een 3D-wereld hersteld!' },
   again: { ja: 'もう一度', en: 'Play again', nl: 'Opnieuw' },

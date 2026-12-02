@@ -87,7 +87,7 @@ Three.js r170（MIT）を `vendor/` に同梱しています。
 
 ## Android アプリ
 
-Capacitor 8 で Android アプリにしています（パッケージ名 `jp.techgym.gogh`、横画面）。ゲームのファイルはすべてアプリに同梱しているので、オフラインでも遊べます（「カンニング」の本物の絵だけはネットから読み込みます）。
+Capacitor 8 で Android アプリにしています（パッケージ名 `jp.techgym.gogh`。ふだんは縦画面で、ボタンで横画面にもできる）。ゲームのファイルはすべてアプリに同梱しているので、オフラインでも遊べます（「カンニング」の本物の絵だけはネットから読み込みます）。
 
 - 動作確認用 APK（デバッグ署名・テスト広告）：リリース画面 https://github.com/techgymjp/gogh/releases/tag/android-latest
 - APK を直接ダウンロード：https://github.com/techgymjp/gogh/releases/latest/download/gogh.apk
@@ -104,6 +104,7 @@ Capacitor 8 で Android アプリにしています（パッケージ名 `jp.tec
 | 戻るボタン | ギャラリーではアプリを終了、結果画面ではギャラリーへ、プレイ中は2秒以内にもう一度押すとギャラリーへ |
 | シェア | Android の共有メニュー（X・Facebook・LINE への直接リンクは Web 版だけ） |
 | タイトル画面 | ビルド番号・プライバシーポリシー・広告の設定（EU など同意が必要な地域だけ） |
+| 画面の向き | ふだんは縦。ギャラリーの「⟳ 横画面にする」、プレイ中の ⟳ で切り替え（選んだ向きは覚えておく） |
 
 ### ビルド
 

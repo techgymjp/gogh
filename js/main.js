@@ -32,6 +32,32 @@ const TOUCH = NATIVE || matchMedia('(pointer: coarse)').matches;
 const CHEAT_MAX = 5;            // アプリでは、広告を見てカンニングできるのは 1 枚につき 5 回まで
 const cheatByAd = () => NATIVE && Ads.canReward;
 if (NATIVE) document.body.classList.add('app');
+
+// 画面の向き（アプリだけ）：ふだんは縦。ボタンで横にもできる（選んだ向きは覚えておく）
+const Orient = plugin('ScreenOrientation');
+let landscape = false;
+try { landscape = localStorage.getItem('gogh-landscape') === '1'; } catch { /* 保存できない環境 */ }
+function applyOrient() { Orient?.lock({ orientation: landscape ? 'landscape' : 'portrait' }).catch(() => {}); }
+function toggleOrient() {
+  landscape = !landscape;
+  try { localStorage.setItem('gogh-landscape', landscape ? '1' : '0'); } catch { /* 保存できない環境 */ }
+  applyOrient();
+  renderOrientButtons();
+}
+function renderOrientButtons() {
+  if (!Orient) return;
+  const m = document.getElementById('btn-rotate');
+  if (m) m.textContent = t(landscape ? 'toPortrait' : 'toLandscape');
+  const h = document.getElementById('btn-rotate-hud');
+  if (h) h.setAttribute('aria-label', t(landscape ? 'toPortrait' : 'toLandscape'));
+}
+if (Orient) {
+  applyOrient();
+  const h = document.createElement('button');
+  h.id = 'btn-rotate-hud'; h.className = 'btn icon'; h.textContent = '⟳';
+  h.onclick = toggleOrient;
+  document.getElementById('btn-mute-hud').before(h);
+}
 const canvas = $('gl');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: false });
 renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
@@ -955,6 +981,12 @@ function applyLang() {
     const b = document.createElement('button'); b.className = 'btn' + (code === getLang() ? ' on' : ''); b.textContent = label;
     b.onclick = () => { setLang(code); applyLang(); sound.sfx('click'); };
     box.appendChild(b);
+  }
+  if (Orient) {
+    const r = document.createElement('button'); r.id = 'btn-rotate'; r.className = 'btn';
+    r.onclick = () => { toggleOrient(); sound.sfx('click'); };
+    box.appendChild(r);
+    renderOrientButtons();
   }
   if (cheatByAd()) { $('btn-cheat').textContent = t('cheatAd'); $('btn-cheat').title = t('cheatAdTitle', { n: CHEAT_MAX }); }
   $('privacy-link').href = getLang() === 'ja' ? 'https://techgym.jp/privacy-policy/' : 'https://techgym.jp/privacy-policy-en/';
