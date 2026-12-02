@@ -715,7 +715,8 @@ function makeLamp() {
 /** 壁掛け時計：木の枠（八角）、琺瑯の文字盤、針 */
 function wallClock() {
   const K = kit();
-  K.geo(new THREE.CylinderGeometry(0.3, 0.3, 0.07, 8), MAT.mahogany, 0, 0, 0.035, Math.PI / 2, 0, Math.PI / 8);
+  // 八角の枠：円柱を自分の軸のまわりで 1/16 回して角を上下左右からずらし、それから壁に寝かせる（先に傾けると半分が文字盤の前に出る）
+  K.geo(new THREE.CylinderGeometry(0.3, 0.3, 0.07, 8), MAT.mahogany, 0, 0, 0.035, Math.PI / 2, Math.PI / 8, 0);
   K.geo(new THREE.TorusGeometry(0.235, 0.018, 8, 28), MAT.brass, 0, 0, 0.075);
   K.geo(new THREE.CircleGeometry(0.23, 32), MAT.dial, 0, 0, 0.072);
   const hand = (len, a, w) => K.box(MAT.iron, w, len, 0.004, Math.sin(a) * len / 2, Math.cos(a) * len / 2, 0.08, 0, 0, -a);

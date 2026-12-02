@@ -164,28 +164,90 @@ export function finishWorld(renderer, root, pieces, cam, bg = 0x15110e) {
 }
 
 /** 床の上（と宙）に散らす。room: {x0,x1,z0,zMax}。回転は15°刻み */
+/** 動かない物（家具・建物・壁など）の中に散らばったピースがめり込まないよう、真上から調べるための準備 */
+function staticBlockers(pieces) {
+  const root = pieces[0]?.group.parent;
+  if (!root) return [];
+  root.updateMatrixWorld(true);
+  const pieceSet = new Set(pieces.map((p) => p.group));
+  const out = [];
+  const walk = (o) => {
+    if (pieceSet.has(o)) return; // ピースそのものは別に調べる
+    if (o.isMesh && !o.isInstancedMesh && o.visible !== false) {
+      const m = Array.isArray(o.material) ? o.material[0] : o.material;
+      if (m && !m.transparent && !(m.blending && m.blending !== THREE.NormalBlending)) {
+        const box = new THREE.Box3().setFromObject(o);
+        if (box.max.y - box.min.y > 0.25) out.push({ mesh: o, box }); // 平らな地面や敷物は調べない
+      }
+    }
+    for (const c of o.children) walk(c);
+  };
+  walk(root);
+  return out;
+}
+
 export function scatterFloor(pieces, seed, room) {
   const R = rng(seed), placed = [];
+  const blockers = staticBlockers(pieces);
+  const ray = new THREE.Raycaster();
+  const down = new THREE.Vector3(0, -1, 0);
+  // ピースの足もとの大きさ（向きによらない半径）と高さ
+  const size = new Map();
+  for (const p of pieces) {
+    const g = p.group, q = g.quaternion.clone(), pos = g.position.clone();
+    g.quaternion.identity(); g.position.set(0, 0, 0); g.updateMatrixWorld(true);
+    const b = new THREE.Box3().setFromObject(g);
+    g.quaternion.copy(q); g.position.copy(pos); g.updateMatrixWorld(true);
+    const rad = Math.max(0.05, Math.hypot(Math.max(-b.min.x, b.max.x), Math.max(-b.min.z, b.max.z)) * 0.8);
+    size.set(p, { rad, h: Math.max(0.05, b.max.y - Math.min(0, b.min.y)) });
+  }
+  /** その場所の足もとに、動かない物が（地面より明らかに高く）あるか */
+  const occupied = (p, v) => {
+    const { rad, h } = size.get(p);
+    const tol = Math.max(0.3, h * 0.15);
+    const pts = [[0, 0], [0.6, 0], [-0.6, 0], [0, 0.6], [0, -0.6], [0.45, 0.45], [-0.45, 0.45], [0.45, -0.45], [-0.45, -0.45]];
+    for (const [ax, az] of pts) {
+      const x = v.x + ax * rad, z = v.z + az * rad, top = v.y + h + 0.5;
+      const near = blockers.filter((b) => x >= b.box.min.x && x <= b.box.max.x && z >= b.box.min.z && z <= b.box.max.z && b.box.max.y > v.y + tol);
+      if (!near.length) continue;
+      ray.set(new THREE.Vector3(x, top, z), down); ray.far = top - (v.y + tol);
+      if (ray.intersectObjects(near.map((b) => b.mesh), false).length) return true;
+      // 先に散らしたピースの上にも置かない
+      if (placedGroups.length && ray.intersectObjects(placedGroups, true).length) return true;
+    }
+    return false;
+  };
+  const placedGroups = [];
   for (const p of pieces) {
     if (p.type === 'wall') continue;
     p.locked = false;
-    let best = null;
-    for (let t = 0; t < 400 && !best; t++) {
-      const mg = (p.r ?? 0.3) * 0.8;
-      const v = new THREE.Vector3(room.x0 + mg + R() * (room.x1 - room.x0 - 2 * mg), p.scatterY ?? p.home.pos.y, room.z0 + mg + R() * (room.zMax - room.z0 - mg));
+    const me = size.get(p);
+    let best = null, fallback = null, checks = 0;
+    for (let t = 0; t < 600 && !best; t++) {
+      // 狭い場所では少しずつ条件をゆるめる（重なりの許容を広げ、最後は動かない物の確認だけ）
+      const relax = t < 250 ? 1 : t < 450 ? 0.55 : 0;
+      const mg = Math.min(me.rad, (room.x1 - room.x0) / 4);
+      const v = new THREE.Vector3(room.x0 + mg + R() * (room.x1 - room.x0 - 2 * mg), p.scatterY ?? p.home.pos.y, room.z0 + mg * 0.5 + R() * Math.max(0.01, room.zMax - room.z0 - mg * 0.5));
       if (p.lie && room.lieZ) v.z = room.lieZ[0] + R() * (room.lieZ[1] - room.lieZ[0]); // 倒れる物は、花が手前を向くよう奥に根元
       if (room.avoidX != null && Math.abs(v.x) < room.avoidX) continue;            // 花瓶の前後（隠れる所）は避ける
       const hx = Math.hypot(v.x - p.home.pos.x, v.z - p.home.pos.z);
-      if (hx < (room.minHome ?? 1.0) || placed.some((q) => Math.hypot(q.x - v.x, q.z - v.z) < (room.gap ?? 0.7) + (p.r ?? 0.3) * 0.6)) continue;
+      if (hx < (room.minHome ?? 1.0)) continue;
+      // ほかの散らばったピースと重ならない（足もとの大きさで）
+      const gap = Math.min(room.gap ?? 0.7, 0.25);
+      if (relax && placed.some((q) => Math.hypot(q.v.x - v.x, q.v.z - v.z) < (q.rad + me.rad) * relax + gap)) continue;
+      fallback ??= v;
+      if (!p.lie) { if (checks++ >= 80) break; if (occupied(p, v)) continue; } // 家具や建物の中には置かない
       best = v;
     }
-    best ??= new THREE.Vector3(0, p.scatterY ?? p.home.pos.y, room.zMax);
-    placed.push(best);
+    best ??= fallback ?? new THREE.Vector3(0, p.scatterY ?? p.home.pos.y, room.zMax);
+    placed.push({ v: best, rad: me.rad });
+    placedGroups.push(p.group);
     p.group.position.copy(best);
     p.group.rotation.order = 'YXZ';
     const yaw = p.lie && room.lieZ ? (R() - 0.5) * 1.6 : p.home.rot + ((2 + ((R() * 9) | 0)) * (R() < 0.5 ? -1 : 1) * Math.PI) / 12;
     p.group.rotation.set(p.lie ?? 0, yaw, 0);
-    if (p.lie) { // 支えがないので倒れて、天板（lieY）の上に乗る
+    p.group.updateMatrixWorld(true);
+    if (p.lie) { // 横に寝かせて、天板（lieY）の上に乗せる
       p.group.updateMatrixWorld(true);
       const minY = new THREE.Box3().setFromObject(p.group).min.y;
       p.group.position.y += p.lieY - minY;
