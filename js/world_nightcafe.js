@@ -707,6 +707,8 @@ function makeLamp() {
   const fl = new THREE.Mesh(new THREE.SphereGeometry(0.025, 10, 8), MAT.flame); fl.scale.set(1, 1.6, 1); fl.position.y = -0.14; g.add(fl);
   const h1 = glowSprite(0xffd8a0, 0.7, 0.75); h1.position.y = -0.14; g.add(h1);
   const h2 = glowSprite(0xffb060, 2.2, 0.16); h2.position.y = -0.14; g.add(h2);
+  // 光のにじみは掴む的にしない（後ろのカウンターや人を掴めなくなるので）。掴むのは灯そのもの
+  h1.raycast = h2.raycast = () => {};
   const l = new THREE.PointLight(0xffc27a, 5.5, 0, 1.6); l.position.y = -0.2; g.add(l);
   return g;
 }
@@ -890,15 +892,19 @@ export async function buildWorldNightCafe(renderer) {
   const tm = renderer.toneMapping, te = renderer.toneMappingExposure;
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
   const preview = finishWorld(renderer, root, pieces, cam, 0x1a0e0c);
+  // 置く順を縛るのは、物の上に乗る（座る）ものだけ：人は椅子のあと。ランプ・時計・卓・ビリヤード台は絵の中で重なって見えても
+  // 実際にはぶつからないので、どの順でも置ける（店は見回せるので、奥の物も視点を変えれば置ける）
+  for (const p of pieces) p.after = p.type === 'air' ? p.after.filter((q) => q.type === 'air') : p.after.filter((q) => (p.needs ?? []).includes(q.name));
   renderer.toneMapping = tm; renderer.toneMappingExposure = te;
 
   return {
     kind: 'place', free: true, realistic: true, night: true, root, cam, pieces, preview, ROOM,
     bounds: { x0: ROOM.x0, x1: ROOM.x1, z0: ROOM.z0, z1: ROOM.z1 - 0.3 },
     walls: [], wallItems: [],
-    scatter: (ps, seed) => scatterFloor(ps, seed, { x0: ROOM.x0 + 0.3, x1: ROOM.x1 - 0.3, z0: ROOM.z0 + 0.4, zMax: 0.3 }),
+    // 遊ぶ視点（高い所から見下ろす）から見える床の上に散らす（カウンターの裏や手前の死角に隠れないように）
+    scatter: (ps, seed) => scatterFloor(ps, seed, { x0: ROOM.x0 + 0.3, x1: ROOM.x1 - 0.3, z0: ROOM.z0 + 0.6, zMax: -0.5 }),
     aspect: 92.1 / 72.4, bg: 0x1a0e0c, lift: 0.5, pivotDist: 3,
     camBox: { x0: ROOM.x0 + 0.2, x1: ROOM.x1 - 0.2, y0: 0.4, y1: ROOM.h - 0.25, z0: ROOM.z0 + 0.2, z1: ROOM.z1 - 0.2 },
-    freeTarget: new THREE.Vector3(0, 0.6, -2.0), playOffset: new THREE.Vector3(0.4, 1.5, 3.4),
+    freeTarget: new THREE.Vector3(0, 0.3, -2.2), playOffset: new THREE.Vector3(0.3, 2.6, 3.4),
   };
 }
