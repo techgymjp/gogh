@@ -7,7 +7,7 @@ Play Console の「ストアの掲載情報」に貼り付けて使います。�
 - カテゴリ: ゲーム ＞ パズル
 - タグの候補: パズル、アート、3D、一人用、オフライン
 - プライバシーポリシー: 日本語 https://techgym.jp/privacy-policy/ ・英語 https://techgym.jp/privacy-policy-en/
-- 画像: `icon-512.png`（アイコン）、`feature-graphic.png` / `feature-graphic-en.png`（フィーチャーグラフィック 1024×500）、`ja-1〜6.png` / `en-1〜6.png`（スマホのスクリーンショット 1080×1920）
+- 画像: `icon-512.png`（アイコン）、`feature-graphic.png` / `feature-graphic-en.png`（フィーチャーグラフィック 1024×500）、`ja-1〜5.png` / `en-1〜5.png`（スマホのスクリーンショット 1080×1920、縦）
 
 ## ASO（検索されやすさ）の考え方
 
