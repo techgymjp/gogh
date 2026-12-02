@@ -642,7 +642,7 @@ export async function buildWorldBedroom(renderer) {
   // 扉：大きな板なので、ばらけたときは床に倒れて寝ている（持つと起きる）
   const DP = (name) => { const d = rp[name], hm = d.userData.home; return { name, make: () => { room.remove(d); d.position.set(0, 0, 0); d.rotation.set(0, 0, 0); return d; }, type: 'air', pos: hm.pos, rot: hm.rot, r: 0.55, snapR: 0.4, lie: -Math.PI / 2, lieY: 0, scatterY: 0 }; };
   const RP = (name, extra = {}) => ({ name, make: () => { room.remove(rp[name]); return rp[name]; }, type: 'air', pos: [0, 0, 0], rot: 0, r: 0.35, snapR: 0.4, recenter: true, ...extra });
-  defs.push(RP('窓枠', { r: 0.5 }), RP('左の窓', { needs: ['窓枠'] }), RP('右の窓', { needs: ['窓枠'] }), RP('服掛け'), RP('青い上着', { needs: ['服掛け'] }), RP('麦わら帽子', { needs: ['服掛け'] }), DP('左の扉'), DP('右の扉'), RP('手ぬぐい'));
+  defs.push(RP('窓枠', { r: 0.5 }), RP('左の窓', { needs: ['窓枠'] }), RP('右の窓', { needs: ['窓枠'] }), RP('服掛け'), RP('青い上着', { needs: ['服掛け', 'ベッド'] }), RP('麦わら帽子', { needs: ['服掛け'] }), DP('左の扉'), DP('右の扉'), RP('手ぬぐい'));
   const pieces = makePieces(root, defs, setWallPose);
   THREE.ColorManagement.enabled = cm;
 
@@ -682,10 +682,9 @@ export function setWallPose(p, wall, pos) {
   p.wall = wall;
 }
 
-function scatter(pieces, seed) {
-  // 窓・扉・服掛けなどの部品は、床の空いた所にばらける
-  scatterFloor(pieces.filter((p) => p.type === 'air'), seed + 7, { x0: ROOM.x0 + 0.3, x1: xR(ROOM.z0) - 0.3, z0: ROOM.z0 + 0.4, zMax: 0.4, gap: 0.35, minHome: 0.8 });
-  pieces = pieces.filter((p) => p.type !== 'air');
+function scatter(all, seed) {
+  const air = all.filter((p) => p.type === 'air');
+  const pieces = all.filter((p) => p.type !== 'air');
   const R = rng(seed), placed = [];
   for (const p of pieces) {
     p.locked = false;
@@ -708,5 +707,25 @@ function scatter(pieces, seed) {
       const y = 1.0 + R() * 1.2, along = w === 'back' ? -1.3 + R() * 2.6 : ROOM.z0 + 0.4 + R() * 2.6;
       setWallPose(p, w, w === 'back' ? [along, y, 0] : [0, y, along]);
     }
+  }
+  // 窓・扉・服掛けなどの部品は、床の空いた所にばらける。家具の下にもぐって見えなくならないよう、家具の足もとは避ける
+  scatterFloor(air, seed + 7, { x0: ROOM.x0 + 0.3, x1: xR(ROOM.z0) - 0.3, z0: ROOM.z0 + 0.4, zMax: 0.4, gap: 0.35, minHome: 0.8 });
+  const boxes = pieces.filter((p) => p.type === 'floor').map((p) => { p.group.updateMatrixWorld(true); return new THREE.Box3().setFromObject(p.group).expandByScalar(0.12); });
+  const under = (x, z) => boxes.some((b) => x > b.min.x && x < b.max.x && z > b.min.z && z < b.max.z);
+  const done = [];
+  for (const p of air) {
+    const v = p.group.position;
+    if (under(v.x, v.z) || done.some((q) => Math.hypot(q.x - v.x, q.z - v.z) < 0.35)) {
+      let best = null, bd = -1;
+      for (let z = ROOM.z0 + 0.45; z <= 0.4; z += 0.2) for (let x = ROOM.x0 + 0.35; x <= xR(z) - 0.35; x += 0.2) {
+        if (under(x, z) || Math.hypot(x - p.home.pos.x, z - p.home.pos.z) < 0.6) continue;
+        const d = Math.min(1, ...done.map((q) => Math.hypot(q.x - x, q.z - z)));
+        if (d > bd) { bd = d; best = [x, z]; }
+      }
+      if (best) {
+        const y0 = v.y; v.x = best[0]; v.z = best[1]; v.y = y0;
+      }
+    }
+    done.push(v.clone());
   }
 }
