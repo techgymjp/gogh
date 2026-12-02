@@ -4,6 +4,6 @@
     <string name="title_activity_main">ゴッホの世界</string>
     <string name="package_name">jp.techgym.gogh</string>
     <string name="custom_url_scheme">jp.techgym.gogh</string>
-    <!-- AdMob のアプリ ID。届くまでは Google 公式のテスト用アプリ ID（本番のアプリ ID を受け取ったら差し替える） -->
-    <string name="admob_app_id">ca-app-pub-3940256099942544~3347511713</string>
+    <!-- AdMob のアプリ ID（AdMob の Android アプリ「ゴッホの世界」） -->
+    <string name="admob_app_id">ca-app-pub-6411535997477460~8521488736</string>
 </resources>
