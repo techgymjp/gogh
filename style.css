@@ -223,3 +223,18 @@ body.app #menu:not(.hidden) ~ .mute { bottom: 64px; }
 #pause { position: fixed; inset: 0; z-index: 26; display: grid; place-items: center; padding: 16px; background: rgba(8, 8, 12, .55); animation: fade .2s ease-out; }
 #pause .win-inner { pointer-events: auto; }
 body.app #pause { padding-bottom: 66px; }
+
+/* カンニング：額縁・説明・ボタンまで、どの画面の大きさでもはみ出さないように（画面から逆算して絵の大きさを決める） */
+#cheat { --cf: clamp(8px, 2.2vmin, 20px); padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom)); overflow: hidden; }
+.cheat-inner { max-width: calc(100vw - 24px); }
+.cheat-frame { border-width: var(--cf); max-width: 100%; }
+.cheat-frame img { max-width: min(calc(100vw - 24px - 2 * var(--cf)), 1100px); max-height: calc(100vh - 230px); max-height: calc(100dvh - 230px); }
+.cheat-cap { max-width: calc(100vw - 24px); margin-left: auto; margin-right: auto; overflow-wrap: anywhere; }
+@media (max-height: 500px) and (orientation: landscape) {
+  .cheat-label { margin-bottom: 6px; font-size: 12px; }
+  .cheat-frame img { max-height: calc(100vh - 150px); max-height: calc(100dvh - 150px); }
+  .cheat-time { margin-top: 8px; }
+  .cheat-cap { margin-top: 6px; font-size: 11px; line-height: 1.4; }
+  .cheat-btns { margin-top: 6px; }
+  .cheat-btns .btn { padding: 6px 12px; font-size: 12px; }
+}
