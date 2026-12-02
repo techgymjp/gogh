@@ -114,6 +114,7 @@ const UI = {
   allBack: { ja: 'すべて元の場所へ！', en: 'Everything is back in place!', nl: 'Alles staat weer op zijn plek!' },
   eyeFree: { ja: '画家の目：ゴッホが描いたのと同じ構図で見えます', en: "Painter's eye: the same view Van Gogh painted", nl: 'Oog van de schilder: hetzelfde beeld dat Van Gogh schilderde' },
   eyeFrame: { ja: '画家の目：ここからだけ、絵が正しく見える', en: "Painter's eye: only from here does the painting line up", nl: 'Oog van de schilder: alleen hiervandaan klopt het schilderij' },
+  hintView: { ja: 'ヒント：「{name}」と、光っている正しい場所が見える所へ移りました。運んで重ねよう', en: 'Hint: now you can see {name} and its glowing spot — carry it over', nl: 'Hint: nu zie je {name} en de oplichtende plek — breng het erheen' },
   hintGlow: { ja: 'ヒント：「{name}」を手前に出しました。光っている場所へ運ぼう', en: 'Hint: {name} has been brought forward — carry it to the glowing spot', nl: 'Hint: {name} staat nu vooraan — breng het naar de oplichtende plek' },
   winStats: {
     ja: '{m}分{s}秒・操作 {moves} 回・ヒント {hints} 回・カンニング {cheats} 回。すべてのピースが、画家の目から見た一枚の絵に戻りました。',

@@ -93,28 +93,9 @@ renderMute();
 sound.prepare();
 
 /* ---------- カンニング：本物の絵を3秒だけ ---------- */
-const commons = (f) => `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(f)}?width=1280`;
+// 本物の絵はゲームに同梱した画像だけを使う（外部のサイトには通信しない。オフラインでも見られる）
 async function realUrls(meta) {
-  // 1) リポジトリに置いた正解画像（assets/real/<key>.jpg|png）が最優先
-  const out = [`assets/real/${meta.key}.jpg`, `assets/real/${meta.key}.png`];
-  const r = meta.real;
-  out.push(...(r.urls ?? [])); // 美術館が公開している画像の直接の URL
-  if (r.aic) {
-    try {
-      const j = await (await fetch(`https://api.artic.edu/api/v1/artworks/${r.aic}?fields=image_id`)).json();
-      if (j?.data?.image_id) out.push(`https://www.artic.edu/iiif/2/${j.data.image_id}/full/843,/0/default.jpg`);
-    } catch { /* 次の候補へ */ }
-  }
-  for (const f of r.files ?? []) out.push(commons(f));
-  if (r.search) {
-    try {
-      const q = `https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrnamespace=6&gsrlimit=3&gsrsearch=${encodeURIComponent(r.search)}&prop=imageinfo&iiprop=url&iiurlwidth=1280`;
-      const j = await (await fetch(q)).json();
-      const pages = Object.values(j?.query?.pages ?? {}).sort((x, y) => x.index - y.index);
-      for (const pg of pages) { const u = pg.imageinfo?.[0]?.thumburl ?? pg.imageinfo?.[0]?.url; if (u) out.push(u); }
-    } catch { /* 見つからない */ }
-  }
-  return out;
+  return [`assets/real/${meta.key}.jpg`, `assets/real/${meta.key}.png`];
 }
 const capOf = (m) => t('caption', { t: ttitle(m), y: m.year, h: m.size[0], w: m.size[1], m: tmuseum(m.museum) });
 const realCache = {};
@@ -338,6 +319,8 @@ function placeLevel(data, meta) {
     controls.target.copy(pivot);
     // 少し引いて全体を見渡せるよう、離れられる距離を長めにとる（動ける範囲は各世界の camBox まで）
     controls.minDistance = 0.3; controls.maxDistance = (data.freeMaxDist ?? 4.2) * 1.8;
+    // 見回すだけでなく、2 本指（マウスは右ドラッグ）で地面に沿って移動もできる
+    controls.enablePan = true; controls.screenSpacePanning = false; controls.panSpeed = 1.2;
     controls.minAzimuthAngle = -Infinity; controls.maxAzimuthAngle = Infinity;
     controls.minPolarAngle = 0.25; controls.maxPolarAngle = Math.PI * 0.62;
     // 縦長の画面（スマホ）では視野を広げ、横方向にも十分見えるように
@@ -418,6 +401,15 @@ function placeLevel(data, meta) {
   let startTime = performance.now();
   let moves = 0, hints = 0, sel = null, drag = null, hover = null, eyeMode = false, won = false;
   let ghost = null, paused = false, pausedAt = 0;
+  // 運べる範囲：カメラの動ける範囲・置ける範囲に加えて、すべてのピースの正しい場所（遠くの塔なども）を含める
+  const dragBox = (() => {
+    const B = { ...(data.camBox ?? data.bounds) };
+    for (const q of [data.bounds, ...pieces.map((p) => ({ x0: p.home.pos.x - 5, x1: p.home.pos.x + 5, z0: p.home.pos.z - 5, z1: p.home.pos.z + 5 }))]) {
+      if (!q) continue;
+      B.x0 = Math.min(B.x0, q.x0); B.x1 = Math.max(B.x1, q.x1); B.z0 = Math.min(B.z0, q.z0); B.z1 = Math.max(B.z1, q.z1);
+    }
+    return B;
+  })();
   /** 進み具合を保存する（アプリを閉じても、次に開いたとき続きから遊べる） */
   function saveProgress() {
     if (intro || won) return;
@@ -565,10 +557,30 @@ function placeLevel(data, meta) {
     hints++;
     setTimeout(saveProgress, 700);
     ghost = ghostOf(p, 0xffd36a, 0.4);
-    if (!p.recall) recall(p); // 隠れていても見つけられるよう、そのピースを目の前に呼び出す
+    if (free) overview(p); // ピースと正しい場所の両方が見える俯瞰へ。そのまま運べる
+    else if (!p.recall) recall(p); // 隠れていても見つけられるよう、そのピースを目の前に呼び出す
     select(p);
     sfx.hint();
-    toast(t('hintGlow', { name: tn(p.name) }));
+    toast(t(free ? 'hintView' : 'hintGlow', { name: tn(p.name) }), 3200);
+  }
+
+  /** ピースと正しい場所の両方が画面に入る、斜め上からの俯瞰にカメラを動かす */
+  function overview(p) {
+    const a = p.group.position.clone().add(p.cOff), b = p.homeCenter;
+    const center = a.clone().add(b).multiplyScalar(0.5);
+    const radius = a.distanceTo(b) / 2 + (p.r ?? 0.5) * 2 + 0.5;
+    const look = view.getWorldDirection(new THREE.Vector3()); look.y = 0;
+    if (look.lengthSq() < 1e-4) look.set(0, 0, -1);
+    look.normalize();
+    const el = THREE.MathUtils.degToRad(50);
+    const dir = look.negate().multiplyScalar(Math.cos(el)).add(new THREE.Vector3(0, Math.sin(el), 0));
+    const vf = THREE.MathUtils.degToRad(fovIn()) / 2, hf = Math.atan(Math.tan(vf) * (innerWidth / innerHeight));
+    const d = Math.max(radius / Math.sin(Math.min(vf, hf)) * 1.1, 1.5);
+    const pos = center.clone().addScaledVector(dir, d);
+    const B = data.camBox;
+    if (B) { pos.x = THREE.MathUtils.clamp(pos.x, B.x0, B.x1); pos.y = THREE.MathUtils.clamp(pos.y, B.y0, B.y1); pos.z = THREE.MathUtils.clamp(pos.z, B.z0, B.z1); }
+    controls.maxDistance = Math.max(controls.maxDistance, pos.distanceTo(center) * 1.2);
+    flyTo(pos, lookQuat(pos, center), fovIn(), 1.2, () => { controls.target.copy(center); controls.enabled = true; controls.update(); });
   }
 
   function win() {
@@ -621,9 +633,20 @@ function placeLevel(data, meta) {
         p.targetRot = p.home.rot;
         p.rest = { pos: p.group.position.clone(), rotX: p.group.rotation.x };
         if (p.lie) { p.group.rotation.order = 'YXZ'; p.group.rotation.set(0, p.home.rot, 0); } // 倒れていた物を起こして、正しい向きで持つ
-        const normal = view.getWorldDirection(new THREE.Vector3()).negate();
-        const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(normal, hit.point);
-        drag = { p, id: e.pointerId, plane, offset: p.group.position.clone().sub(hit.point).multiplyScalar(0.4), goal: p.group.position.clone(), magnet: false, moved: false };
+        let plane, offset;
+        if (free) {
+          // 現実の世界では、持った物は地面に沿って運ぶ（指した所へ動き、遠くへ運べば遠近で小さく見えるだけ）。
+          // 運ぶ高さは正しい場所の高さ。つかんだ所とピースの中心のずれは、その高さの面の上で保つ
+          // つかんだ点の高さの水平な面の上を動かす（つかんだ所がいつも指の下にある）。ピースは正しい場所の高さで運ぶ
+          const lift = p.home.pos.y - p.group.position.y;
+          plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -(hit.point.y + lift));
+          offset = new THREE.Vector3(p.group.position.x - hit.point.x, p.group.position.y - hit.point.y, p.group.position.z - hit.point.z);
+        } else {
+          const normal = view.getWorldDirection(new THREE.Vector3()).negate();
+          plane = new THREE.Plane().setFromNormalAndCoplanarPoint(normal, hit.point);
+          offset = p.group.position.clone().sub(hit.point).multiplyScalar(0.4);
+        }
+        drag = { p, id: e.pointerId, plane, offset, goal: p.group.position.clone(), magnet: false, moved: false };
       }
       if (!blockers(p).length) showTarget(p);
       else showBlockers(p); // 先に置く物を橙色に光らせるだけ（文字の案内は出さない）
@@ -641,7 +664,13 @@ function placeLevel(data, meta) {
       pointerRay(e);
       drag.moved = true;
       if (p.type !== 'wall') {
-        const fp = ray.ray.intersectPlane(drag.plane, new THREE.Vector3());
+        let fp = ray.ray.intersectPlane(drag.plane, new THREE.Vector3());
+        if (free) {
+          // 地平線より上を指したときや遠すぎるときは、動ける範囲の端で止める
+          const B = dragBox;
+          if (!fp || fp.distanceTo(view.position) > 400) return;
+          fp.x = THREE.MathUtils.clamp(fp.x, B.x0, B.x1); fp.z = THREE.MathUtils.clamp(fp.z, B.z0, B.z1);
+        }
         if (!fp) return;
         const pos = fp.add(drag.offset);
         // カメラからピース（の中心）への視線が、正しい場所の中心の近くを通っているか
@@ -657,7 +686,12 @@ function placeLevel(data, meta) {
         const px = Math.hypot((sa.x - sb.x) * innerWidth / 2, (sa.y - sb.y) * innerHeight / 2);
         const rPx = (p.r ?? 0.3) / (Math.max(0.1, along) * Math.tan(THREE.MathUtils.degToRad(view.fov) / 2)) * innerHeight / 2;
         const tolPx = Math.max(TOUCH ? 64 : 48, rPx * 0.7) * (was ? 1.3 : 1.0);
-        drag.magnet = (along > 0 && sb.z < 1 && (px < tolPx || lineDist < snapOf(p) * (was ? 1.3 : 1.0))) || pos.distanceTo(p.home.pos) < snapOf(p) * 1.5;
+        if (free) {
+          // 運んで、正しい場所の近く（地面の上の距離）まで来たら吸い付く
+          drag.magnet = Math.hypot(pos.x - p.home.pos.x, pos.z - p.home.pos.z) < snapOf(p) * (was ? 1.3 : 1.0);
+        } else {
+          drag.magnet = (along > 0 && sb.z < 1 && (px < tolPx || lineDist < snapOf(p) * (was ? 1.3 : 1.0))) || pos.distanceTo(p.home.pos) < snapOf(p) * 1.5;
+        }
         if (drag.magnet) {
           drag.goal.copy(p.home.pos); // 正しい場所へ吸い付く
           if (!was) { setTargetColor(blockers(p).length ? 0xff4a3a : 0x46e07a); sfx.rot(); }
@@ -703,7 +737,8 @@ function placeLevel(data, meta) {
         return;
       }
       // 吸い付いていなくても、正しい場所のすぐ近くで離したらはめる
-      if (p.group.position.distanceTo(p.home.pos) < snapOf(p) * 1.5) {
+      const gp = p.group.position;
+      if ((free ? Math.hypot(gp.x - p.home.pos.x, gp.z - p.home.pos.z) : gp.distanceTo(p.home.pos)) < snapOf(p) * 1.5) {
         const from = p.group.position.clone();
         p.group.position.copy(p.home.pos);
         check(p);
@@ -712,12 +747,17 @@ function placeLevel(data, meta) {
       }
       // 置ける面（地面・天板）のカーソルの下に置く。範囲の外なら元の場所へ戻す
       const r2 = pointerRay(e).ray;
-      const tp = r2.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -p.rest.pos.y), new THREE.Vector3());
+      // 現実の世界では、運んできた所に置く。額縁の中ではカーソルの下に置く
+      const tp = free ? gp.clone() : r2.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -p.rest.pos.y), new THREE.Vector3());
       const B = data.bounds;
       let to = p.rest.pos.clone();
       if (tp) {
         const hw = B.hwAt ? B.hwAt(-tp.z) * 0.95 : Infinity;
-        if (tp.x > Math.max(B.x0, -hw) && tp.x < Math.min(B.x1, hw) && tp.z > B.z0 && tp.z < B.z1 && Math.hypot(tp.x - p.home.pos.x, tp.z - p.home.pos.z) > snapOf(p) * 1.5) to = new THREE.Vector3(tp.x, p.rest.pos.y, tp.z);
+        if (tp.x > Math.max(B.x0, -hw) && tp.x < Math.min(B.x1, hw) && tp.z > B.z0 && tp.z < B.z1 && Math.hypot(tp.x - p.home.pos.x, tp.z - p.home.pos.z) > snapOf(p) * 1.5) {
+          // 置く高さ：正しい場所のそばなら、その高さ（対岸の遊歩道など）。ほかは散らばっていた地面の高さ
+          const nearHome = Math.hypot(tp.x - p.home.pos.x, tp.z - p.home.pos.z) < Math.max(12, (p.r ?? 0.5) * 4);
+          to = new THREE.Vector3(tp.x, free && nearHome ? p.home.pos.y : p.rest.pos.y, tp.z);
+        }
       }
       if (p.lie) { // 倒れずに、立てたまま置く（底を天板の高さに合わせる）
         p.group.rotation.x = 0; p.rest.rotX = 0; p.group.position.copy(to); p.group.updateMatrixWorld(true);
@@ -734,7 +774,9 @@ function placeLevel(data, meta) {
       data.update?.(dt, t);
       if (view.position.y < 0.15 && !tween) view.position.y = 0.15;
       const B = data.camBox;
-      if (B && !tween) { // 部屋の外へは出ない
+      if (B && !tween) { // 見回しの中心も、カメラも、世界の外へは出ない
+        controls.target.x = THREE.MathUtils.clamp(controls.target.x, B.x0, B.x1);
+        controls.target.z = THREE.MathUtils.clamp(controls.target.z, B.z0, B.z1);
         view.position.x = THREE.MathUtils.clamp(view.position.x, B.x0, B.x1);
         view.position.y = THREE.MathUtils.clamp(view.position.y, B.y0, B.y1);
         view.position.z = THREE.MathUtils.clamp(view.position.z, B.z0, B.z1);

@@ -634,7 +634,7 @@ export async function buildWorldRhone(renderer) {
   const PX = (x, z) => [x, bankY(x, z), z];
 
   const defs = [
-    ...[0, 1, 2, 3, 4].map((i) => ({ name: `対岸の家並み（${i + 1}）`, make: () => townBlock(i), type: 'floor', pos: [0, 0, 0], rot: 0, r: 4, snapR: 2.4, recenter: true, scatterY: BANK })),
+    ...[0, 1, 2, 3, 4].map((i) => ({ name: `対岸の家並み（${i + 1}）`, make: () => townBlock(i), type: 'floor', pos: [0, 0, 0], rot: 0, r: 9, snapR: 2.4, recenter: true, scatterY: BANK })), // 家並みは幅が広いので、散らすときの間隔を大きく
     { name: '教会の塔', make: () => churchTower(), type: 'floor', pos: [0, 0, 0], rot: 0, r: 2, snapR: 2.0, recenter: true, scatterY: BANK },
     { name: '帆柱の小舟', make: () => rowBoat({ out: ['#4a6a8a', '#2e4a66'], trim: 0xb8502e, seed: 211, mast: true }), type: 'floor', pos: [-1.4, 0, -8.6], rot: 0.35, r: 2.2, snapR: 1.2, scatterY: BANK },
     { name: '小舟', make: () => rowBoat({ out: ['#7a6a4e', '#4e4232'], trim: 0x3a5a7a, seed: 212, L: 4.6, W: 1.4 }), type: 'floor', pos: [3.8, 0, -7.8], rot: -0.45, r: 2.2, snapR: 1.2, scatterY: BANK },
@@ -663,11 +663,13 @@ export async function buildWorldRhone(renderer) {
       if (glint) glint.offset.y = (glint.offset.y + dt * 0.05) % 1; // 波頭のきらめきが流れる
       streakMats.forEach((mm, i) => { mm.userData.o0 ??= mm.opacity; mm.opacity = mm.userData.o0 * (0.85 + 0.15 * Math.sin(tt * (1.7 + i) + i)); });
     },
-    bounds: { x0: -20, x1: 20, z0: -20, z1: 12 },
+    bounds: { x0: -70, x1: 70, z0: -125, z1: 26 }, // 対岸（奥の教会の塔のあたり）まで運んで置ける
     walls: [], wallItems: [],
-    scatter: (ps, seed) => scatterFloor(ps, seed, { x0: -18, x1: 18, z0: -1.0, zMax: 10, gap: 1.6, minHome: 3.5 }),
+    // 手前の岸に広く散らす（大きな家並みが重ならず、高い所から全体を見渡せるように）
+    scatter: (ps, seed) => scatterFloor(ps, seed, { x0: -64, x1: 64, z0: 2.0, zMax: 25, gap: 7, minHome: 3.5 }),
     aspect: 92 / 72.5, bg: 0x0c1838, lift: 1, pivotDist: 12,
-    camBox: { x0: -40, x1: 40, y0: 1.2, y1: 22, z0: -64, z1: 20 }, // 川の上を渡って、対岸の近くから振り返ることもできる
-    freeTarget: new THREE.Vector3(0, 1, -2), playOffset: new THREE.Vector3(1, 7, 13), freeMaxDist: 34,
+    // 始めは高い所から両岸を見渡す（跳ね橋と同じ遠景）。川の上を渡って、対岸の近くから振り返ることもできる
+    camBox: { x0: -100, x1: 100, y0: 1.2, y1: 110, z0: -92, z1: 28 },
+    freeTarget: new THREE.Vector3(0, 0, -30), playOffset: new THREE.Vector3(0, 50, 45), freeMaxDist: 70,
   };
 }
