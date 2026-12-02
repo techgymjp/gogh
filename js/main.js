@@ -29,7 +29,7 @@ const NATIVE = !!(window.Capacitor?.isNativePlatform?.());
 const plugin = (name) => (NATIVE ? window.Capacitor.Plugins?.[name] ?? null : null);
 const Ads = window.Ads;
 const TOUCH = NATIVE || matchMedia('(pointer: coarse)').matches;
-const CHEAT_MAX = 5;            // アプリでは、広告を見てカンニングできるのは 1 枚につき 5 回まで
+const CHEAT_MAX = 5;            // アプリで、広告を見て「ずっと見る」ができるのは 1 枚につき 5 回まで
 const cheatByAd = () => NATIVE && Ads.canReward;
 if (NATIVE) document.body.classList.add('app');
 
@@ -129,30 +129,45 @@ function loadReal(name) {
   })();
   return realCache[name];
 }
-let cheats = 0, cheatTimer = null;
+let cheats = 0, cheatTimer = null, cheatLong = 0;
+// カンニング：本物の絵を 3 秒だけ見られる（広告なし）。アプリでは、広告を見ると閉じるまでずっと見られる（1 枚につき CHEAT_MAX 回まで）
 async function cheat() {
-  if (!level || cheatTimer) return;
+  if (!level || cheatTimer || !$('cheat').classList.contains('hidden')) return;
   const name = level.name;
   toast(t('fetchingReal'), 1200);
-  if (cheatByAd() && cheats >= CHEAT_MAX) { toast(t('cheatLimit', { n: CHEAT_MAX }), 2600); return; }
   const url = await loadReal(name);
   if (!url) { toast(t('realFail'), 3200); return; }
   if (!level || level.name !== name) return;
-  if (cheatByAd()) {
-    // 広告を最後まで見たときだけ、本物の絵を見せる（途中で閉じたら何もしない）
-    const r = await Ads.showRewarded();
-    if (r === 'unavailable') toast(t('adFail'), 2600);
-    if (r !== 'rewarded' || !level || level.name !== name) return;
-  }
   cheats++;
+  level.saveProgress?.();
   $('cheat-img').src = url;
   $('cheat-cap').textContent = capOf(level.meta);
+  $('cheat').classList.remove('long');
+  $('cheat-more').classList.toggle('hidden', !cheatByAd() || cheatLong >= CHEAT_MAX);
   const bar = $('cheat-bar'); bar.style.transition = 'none'; bar.style.width = '100%';
   $('cheat').classList.remove('hidden');
   requestAnimationFrame(() => requestAnimationFrame(() => { bar.style.transition = 'width 3s linear'; bar.style.width = '0%'; }));
   sfx.eye();
-  cheatTimer = setTimeout(() => { $('cheat').classList.add('hidden'); cheatTimer = null; sfx.back(); }, 3000);
+  cheatTimer = setTimeout(closeCheat, 3000);
 }
+function closeCheat() {
+  clearTimeout(cheatTimer); cheatTimer = null;
+  if ($('cheat').classList.contains('hidden')) return;
+  $('cheat').classList.add('hidden'); $('cheat').classList.remove('long');
+  sfx.back();
+}
+// 広告を最後まで見たら、閉じるまでずっと見られる
+async function cheatMore() {
+  clearTimeout(cheatTimer); cheatTimer = null;
+  const bar = $('cheat-bar'); bar.style.transition = 'none';
+  const r = await Ads.showRewarded();
+  if (r !== 'rewarded') { if (r === 'unavailable') toast(t('adFail'), 2600); closeCheat(); return; }
+  cheatLong++;
+  $('cheat').classList.add('long');
+  $('cheat-more').classList.add('hidden');
+}
+$('cheat-more').onclick = (e) => { e.stopPropagation(); cheatMore(); };
+$('cheat-close').onclick = (e) => { e.stopPropagation(); closeCheat(); };
 
 /* ---------- 共通UI ---------- */
 let toastTimer;
@@ -262,6 +277,10 @@ async function loadPlace(meta) {
   return data;
 }
 
+/* ---------- 途中の保存（絵ごと） ---------- */
+function loadSave(key) { try { return JSON.parse(localStorage.getItem('gogh-save-' + key) || 'null'); } catch { return null; } }
+function writeSave(key, v) { try { if (v) localStorage.setItem('gogh-save-' + key, JSON.stringify(v)); else localStorage.removeItem('gogh-save-' + key); } catch { /* 保存できない環境 */ } }
+
 function placeLevel(data, meta) {
   const { root, cam, pieces } = data;
   const setWallPose = data.setWallPose ?? setWallPoseOld;
@@ -270,6 +289,15 @@ function placeLevel(data, meta) {
   scene.add(root);
   // 散らばった先を先に決めておき、最初は正解の配置（＝絵）を見せる
   data.scatter(pieces, (Math.random() * 1e9) | 0);
+  // 途中で終えていたら、その続きから（はまっていたピースは正しい場所に、ほかは置いてあった場所に）
+  const saved = loadSave(meta.key);
+  if (saved) {
+    for (const p of pieces) {
+      if (p.type === 'wall') continue;
+      if (saved.locked?.includes(p.name)) { p.group.position.copy(p.home.pos); p.group.rotation.set(0, p.home.rot, 0); p.restoreLock = true; }
+      else if (saved.pos?.[p.name]) { const [x, y, z, ry] = saved.pos[p.name]; p.group.position.set(x, y, z); p.group.rotation.set(0, ry, 0); }
+    }
+  }
   const outro = pieces.map((p) => ({ p, pos: p.group.position.clone(), quat: p.group.quaternion.clone(), wall: p.wall, rot: p.group.rotation.y, landed: false }));
   pieces.forEach((p) => {
     if (p.type === 'wall') setWallPose(p, p.home.wall, [p.home.pos.x, p.home.pos.y, p.home.pos.z]);
@@ -373,7 +401,13 @@ function placeLevel(data, meta) {
       intro = null;
       startTime = performance.now();
       sound.clock(true);
-      toast(t('introGo'));
+      if (saved) {
+        for (const p of pieces) if (p.restoreLock) { p.restoreLock = false; p.locked = true; p.targetRot = p.home.rot; p.group.userData.glow.value = 1; }
+        moves = saved.moves ?? 0; hints = saved.hints ?? 0; cheats = saved.cheats ?? 0;
+        startTime -= (saved.elapsed ?? 0) * 1000;
+        renderChips();
+        toast(t('resumed', { n: pieces.filter((p) => p.locked).length, total: pieces.length }), 2600);
+      } else toast(t('introGo'));
     }
   }
 
@@ -381,7 +415,15 @@ function placeLevel(data, meta) {
   const floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   let startTime = performance.now();
   let moves = 0, hints = 0, sel = null, drag = null, hover = null, eyeMode = false, won = false;
-  let ghost = null;
+  let ghost = null, paused = false, pausedAt = 0;
+  /** 進み具合を保存する（アプリを閉じても、次に開いたとき続きから遊べる） */
+  function saveProgress() {
+    if (intro || won) return;
+    const pos = {};
+    for (const p of pieces) if (!p.locked && p.type !== 'wall') { const g = p.group.position; pos[p.name] = [+g.x.toFixed(3), +g.y.toFixed(3), +g.z.toFixed(3), +(p.targetRot ?? p.group.rotation.y).toFixed(3)]; }
+    const now = paused ? pausedAt : performance.now();
+    writeSave(meta.key, { locked: pieces.filter((p) => p.locked).map((p) => p.name), pos, moves, hints, cheats, elapsed: Math.round((now - startTime) / 1000) });
+  }
 
   $('hud-help').textContent = TOUCH ? (free ? t('helpFreeTouch') : t('helpFrameTouch')) : (free ? t('helpFree') : t('helpFrame'));
   $('btn-eye').textContent = t('eye');
@@ -467,6 +509,7 @@ function placeLevel(data, meta) {
       toast(left ? t('snapped', { name: tn(p.name), left }) : t('allBack'));
       renderChips();
       if (!left) setTimeout(win, 900);
+      else setTimeout(saveProgress, 50);
     }
     return ok;
   }
@@ -518,6 +561,7 @@ function placeLevel(data, meta) {
     if (!rest.length || ghost) return;
     const p = rest[(Math.random() * rest.length) | 0];
     hints++;
+    setTimeout(saveProgress, 700);
     ghost = ghostOf(p, 0xffd36a, 0.4);
     if (!p.recall) recall(p); // 隠れていても見つけられるよう、そのピースを目の前に呼び出す
     select(p);
@@ -527,6 +571,7 @@ function placeLevel(data, meta) {
 
   function win() {
     won = true;
+    writeSave(meta.key, null);
     select(null);
     sound.clock(false);
     sfx.bong();
@@ -604,8 +649,13 @@ function placeLevel(data, meta) {
         const along = v.dot(dir);
         const lineDist = v.clone().addScaledVector(dir, -along).length();
         const was = drag.magnet;
-        // 視線が正しい場所の近くを通るか、ピースそのものが正しい場所の近くにあれば吸い付く
-        drag.magnet = (along > 0 && lineDist < snapOf(p) * (was ? 1.3 : 1.0)) || pos.distanceTo(p.home.pos) < snapOf(p) * 1.5;
+        // 画面の上で、ピースが正しい場所に重なっていれば吸い付く（遠くの場所でも、手前で重ねればはまる）。
+        // 重なりの許容は、正しい場所でのピースの見かけの大きさに合わせる。ピースそのものが近くにある場合も吸い付く
+        const sa = pos.clone().add(p.cOff).project(view), sb = p.homeCenter.clone().project(view);
+        const px = Math.hypot((sa.x - sb.x) * innerWidth / 2, (sa.y - sb.y) * innerHeight / 2);
+        const rPx = (p.r ?? 0.3) / (Math.max(0.1, along) * Math.tan(THREE.MathUtils.degToRad(view.fov) / 2)) * innerHeight / 2;
+        const tolPx = Math.max(TOUCH ? 64 : 48, rPx * 0.7) * (was ? 1.3 : 1.0);
+        drag.magnet = (along > 0 && sb.z < 1 && (px < tolPx || lineDist < snapOf(p) * (was ? 1.3 : 1.0))) || pos.distanceTo(p.home.pos) < snapOf(p) * 1.5;
         if (drag.magnet) {
           drag.goal.copy(p.home.pos); // 正しい場所へ吸い付く
           if (!was) { setTargetColor(blockers(p).length ? 0xff4a3a : 0x46e07a); sfx.rot(); }
@@ -641,6 +691,7 @@ function placeLevel(data, meta) {
       if (p.type === 'wall') { if (moved) { moves++; if (!check(p)) sfx.hang(); } return; }
       if (!moved) { if (p.lie) p.group.rotation.x = p.rest.rotX; return; }
       moves++;
+      setTimeout(saveProgress, 700); // 置き終わってから保存
       const mag = d0.magnet;
       if (mag && !blockers(p).length) { // 吸い付いた状態で離した：はめる
         const from = p.group.position.clone();
@@ -715,7 +766,21 @@ function placeLevel(data, meta) {
         if (ghost.userData.t > 3) { scene.remove(ghost); ghost = null; }
       }
     },
-    exit() { sound.clock(false); hideTarget(); select(null); showFrame(false); if (ghost) scene.remove(ghost); ghost = null; scene.remove(root); },
+    saveProgress,
+    get paused() { return paused; },
+    /** 一時停止：見回しも操作も止め、時間も数えない */
+    pause() {
+      if (paused || won) return;
+      paused = true; pausedAt = performance.now();
+      drag = null; hideTarget(); controls.enabled = false;
+      saveProgress();
+    },
+    resume() {
+      if (!paused) return;
+      paused = false; startTime += performance.now() - pausedAt;
+      if (!intro && !won && !tween) controls.enabled = true;
+    },
+    exit() { saveProgress(); sound.clock(false); hideTarget(); select(null); showFrame(false); if (ghost) scene.remove(ghost); ghost = null; scene.remove(root); },
   };
 }
 
@@ -862,8 +927,24 @@ function showWin(meta, text) {
 /* ---------- 広告の出しどころ ---------- */
 // バナーはギャラリー（トップ）と結果画面だけ。プレイ中は出さない
 function syncBanner() {
-  Ads.setBanner(!$('menu').classList.contains('hidden') || !$('win').classList.contains('hidden'));
+  Ads.setBanner(['menu', 'win', 'pause'].some((id) => !$(id).classList.contains('hidden')));
 }
+/* ---------- 一時停止 ---------- */
+const isPaused = () => !$('pause').classList.contains('hidden');
+function pauseGame() {
+  if (!level || isPaused() || $('hud').classList.contains('hidden') || !$('win').classList.contains('hidden')) return;
+  closeCheat();
+  level.pause?.();
+  $('pause').classList.remove('hidden');
+  syncBanner();
+}
+// 再開するときも全画面広告（広告の基本ルール）
+function resumeGame() {
+  if (!isPaused()) return;
+  withAd(() => { $('pause').classList.add('hidden'); level?.resume?.(); syncBanner(); });
+}
+// 別のアプリに切り替えたら、自動で一時停止して保存する
+document.addEventListener('visibilitychange', () => { if (document.hidden && !Ads.showing && !adBusy) pauseGame(); });
 // 全画面広告：絵を始めるとき・ギャラリーへ戻るとき・もう一度／次の絵へ進むとき、毎回出す
 let adBusy = false;
 async function withAd(fn) {
@@ -874,6 +955,9 @@ async function withAd(fn) {
 }
 const play = (key) => withAd(() => start(key));
 const backToMenu = () => withAd(toMenu);
+$('btn-pause').onclick = pauseGame;
+$('pause-resume').onclick = resumeGame;
+$('pause-menu').onclick = backToMenu;
 
 const SHARE_URL = 'https://techgym.jp/column/claude-code-game-gogh/';
 let shareText = '';
@@ -904,7 +988,10 @@ const realThumbAsked = new Set();
 function fetchRealThumb(key) {
   if (realThumbAsked.has(key)) return;
   realThumbAsked.add(key);
-  loadReal(key).then((url) => { if (url) { realThumbs[key] = url; if (!$('menu').classList.contains('hidden')) renderGallery(); } });
+  loadReal(key).then((url) => {
+    if (url) { realThumbs[key] = url; if (!$('menu').classList.contains('hidden')) renderGallery(); }
+    else setTimeout(() => realThumbAsked.delete(key), 20000); // 読み込めなかったら、少し後でまた試す
+  });
 }
 function renderGallery() {
   const list = $('gallery'); list.innerHTML = '';
@@ -932,6 +1019,7 @@ async function start(key) {
   $('win').classList.add('hidden');
   $('menu').classList.add('hidden');
   $('hud').classList.add('hidden');
+  $('pause').classList.add('hidden');
   syncBanner();
   const meta0 = LEVELS.find((m) => m.key === key);
   showLoading(true, t('loadingPaint', { t: ttitle(meta0) }));
@@ -946,7 +1034,7 @@ async function start(key) {
   $('win').classList.add('hidden');
   $('menu').classList.add('hidden');
   syncBanner();
-  cheats = 0;
+  cheats = 0; cheatLong = 0;
   loadReal(key);
   sound.play(meta.music);
   try {
@@ -962,7 +1050,7 @@ async function start(key) {
 function toMenu() {
   level?.exit?.(); level = null;
   scene = new THREE.Scene();
-  $('hud').classList.add('hidden'); $('win').classList.add('hidden');
+  $('hud').classList.add('hidden'); $('win').classList.add('hidden'); $('pause').classList.add('hidden');
   renderGallery();
   $('menu').classList.remove('hidden');
   syncBanner();
@@ -988,7 +1076,6 @@ function applyLang() {
     box.appendChild(r);
     renderOrientButtons();
   }
-  if (cheatByAd()) { $('btn-cheat').textContent = t('cheatAd'); $('btn-cheat').title = t('cheatAdTitle', { n: CHEAT_MAX }); }
   $('privacy-link').href = getLang() === 'ja' ? 'https://techgym.jp/privacy-policy/' : 'https://techgym.jp/privacy-policy-en/';
   renderMute();
   renderGallery();
@@ -1012,17 +1099,14 @@ Ads.initDone.then(() => { if (Ads.privacyOptionsRequired) $('ad-privacy').hidden
 $('ad-privacy-link').addEventListener('click', (e) => { e.preventDefault(); Ads.showPrivacyOptions(); });
 syncBanner();
 
-// 戻るボタン（Android）：ギャラリーではアプリを終了、結果画面ではギャラリーへ、
-// プレイ中は誤操作で進み具合を失わないよう、2 秒以内にもう一度押したらギャラリーへ
-let backArmed = 0;
+// 戻るボタン（Android）：ギャラリーではアプリを終了、結果画面ではギャラリーへ、プレイ中は一時停止（もう一度で再開）
 plugin('App')?.addListener('backButton', () => {
   if (Ads.showing || adBusy) return;
-  if (!$('cheat').classList.contains('hidden')) return;
+  if (!$('cheat').classList.contains('hidden')) { closeCheat(); return; }
   if (!$('menu').classList.contains('hidden')) { plugin('App').exitApp(); return; }
   if (!$('win').classList.contains('hidden')) { backToMenu(); return; }
-  if (Date.now() - backArmed < 2000) { backArmed = 0; backToMenu(); return; }
-  backArmed = Date.now();
-  toast(t('backAgain'), 2000);
+  if (isPaused()) { resumeGame(); return; }
+  pauseGame(); // プレイ中は一時停止
 });
 
 addEventListener('resize', () => {

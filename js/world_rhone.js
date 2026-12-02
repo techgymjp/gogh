@@ -667,7 +667,7 @@ export async function buildWorldRhone(renderer) {
     walls: [], wallItems: [],
     scatter: (ps, seed) => scatterFloor(ps, seed, { x0: -18, x1: 18, z0: -1.0, zMax: 10, gap: 1.6, minHome: 3.5 }),
     aspect: 92 / 72.5, bg: 0x0c1838, lift: 1, pivotDist: 12,
-    camBox: { x0: -26, x1: 26, y0: 1.2, y1: 18, z0: -30, z1: 20 },
+    camBox: { x0: -40, x1: 40, y0: 1.2, y1: 22, z0: -64, z1: 20 }, // 川の上を渡って、対岸の近くから振り返ることもできる
     freeTarget: new THREE.Vector3(0, 1, -2), playOffset: new THREE.Vector3(1, 7, 13), freeMaxDist: 34,
   };
 }

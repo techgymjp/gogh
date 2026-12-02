@@ -213,3 +213,13 @@ body.app #menu:not(.hidden) ~ .mute { bottom: 64px; }
 
 /* プレイ中の説明文は出さない（絵にかぶって読みにくいため） */
 #hud-help { display: none; }
+
+/* カンニング：3 秒の帯。広告を見たあと（.long）は帯を消して、閉じるまで見られる */
+.cheat-btns { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 12px; }
+#cheat.long .cheat-time { visibility: hidden; }
+@media (max-height: 500px) and (orientation: landscape) { .cheat-frame img { max-height: 54vh; } .cheat-btns { margin-top: 6px; } }
+
+/* 一時停止 */
+#pause { position: fixed; inset: 0; z-index: 26; display: grid; place-items: center; padding: 16px; background: rgba(8, 8, 12, .55); animation: fade .2s ease-out; }
+#pause .win-inner { pointer-events: auto; }
+body.app #pause { padding-bottom: 66px; }
