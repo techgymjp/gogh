@@ -1027,21 +1027,17 @@ export async function buildWorldYellowHouse(renderer) {
   const rightAt = (s) => [R0[0] + rdx * s, R0[1] + rdz * s];
   const H = (name, make, extra = {}) => ({ name, make, type: 'floor', pos: [0, 0, 0], rot: 0, r: 3.2, snapR: 1.6, recenter: true, ...extra });
   const trainPos = new THREE.Vector3(4.5, RAIL, TRACK_Z).applyAxisAngle(new THREE.Vector3(0, 1, 0), BR.ry).add(new THREE.Vector3(BR.x, 0, BR.z));
+  // 奥の物から順に並べる（重なりの順番どおりに、一巡で続けて置ける）
   const defs = [
-    H('黄色い家', () => housePiece(-5.0, -11.0, 0, { W: 6.6, D: 7.5, floors: [3.8, 3.3], cols: 3, wall: W.yellow, shutter: M.green, doorMat: M.greenDoor, seed: 901, ground: 'door', doorCol: 1, bars: false, gshut: true, side: 'R', chimneys: 2, pipe: 'L', pitch: 0.28 })),
-    H('日よけの店', () => housePiece(-11.4, -11.15, 0, { W: 6.4, D: 6.5, floors: [3.8, 3.2], cols: 3, wall: W.venissac, seed: 902, ground: 'shop', doorCol: 1, shopCols: [0, 2], chimneys: 1 }, (K) => { shopAwning(K, 6.4); K.geo(new THREE.PlaneGeometry(4.6, 0.42), signBoard('RESTAURANT', 4.6), 3.2, 3.48, 0.09); })),
-    H('ピンクの家', () => housePiece(-17.6, -12.4, 0.06, { W: 6.0, D: 6.5, floors: [3.6, 3.1], cols: 2, wall: W.rose, seed: 903, ground: 'door', doorCol: 0, chimneys: 1, pipe: 'R' })),
-    H('奥の高い家', () => housePiece(-1.6, -20.5, 0, { W: 6.6, D: 6.5, floors: [3.8, 3.2, 3.0, 2.7], cols: 3, wall: W.cream, seed: 904, ground: 'shop', doorCol: 2, shopCols: [0], quoins: true, chimneys: 2, side: 'R', pipe: 'R' }), { r: 3.6 }),
-    H('右の家（1）', () => housePiece(...rightAt(0), RY, { W: 4.8, D: 5.5, floors: [3.7, 3.1, 2.8], cols: 2, wall: W.ochre, seed: 905, ground: 'door', doorCol: 0, side: 'L', pipe: 'R' })),
-    H('右の家（2）', () => housePiece(...rightAt(4.9), RY, { W: 4.4, D: 5.5, floors: [3.6, 3.0], cols: 2, wall: W.grey, seed: 906, ground: 'shop', doorCol: 1, chimneys: 1 })),
-    H('右の家（3）', () => housePiece(...rightAt(9.4), RY, { W: 4.8, D: 5.5, floors: [3.6, 3.1], cols: 2, wall: W.rose, seed: 907, ground: 'door', doorCol: 1, pipe: 'L' })),
-    { name: '鉄道橋', make: () => viaductPiece(), type: 'floor', pos: [BR.x, 0, BR.z], rot: BR.ry, r: 3, snapR: 1.6, recenter: true },
-    { name: '左の砂山', make: () => sandPile(1.0, 581, shovel), type: 'floor', pos: [-2.4, 0, -3.4], rot: 0.4, r: 2.4, snapR: 1.2 },
-    { name: '右の砂山', make: () => sandPile(0.7, 582, pipes), type: 'floor', pos: [5.6, 0, -5.4], rot: -0.3, r: 1.8, snapR: 1.2 },
+    { name: '鉄道橋', make: () => viaductPiece(), type: 'floor', pos: [BR.x, 0, BR.z], rot: BR.ry, r: 3, snapR: 2.4, recenter: true },
     { name: '汽車', make: () => makeTrain(), type: 'floor', pos: trainPos.toArray(), rot: BR.ry, r: 3, snapR: 2.2, scatterY: 0, needs: ['鉄道橋'] },
-    { name: '左の木', make: () => planeTree(), type: 'floor', pos: [-6.6, 0, 0.8], rot: 0, r: 1.6, snapR: 1.4 },
-    { name: '街灯', make: () => makeLamp(), type: 'floor', pos: [-7.4, 0, -5.2], rot: 0, r: 0.4, snapR: 1.0 },
-    { name: '道ゆく男', make: () => personFigure(['#3c3a38', '#2e2c2a'], 1.74, { hat: '#1c1c1e', pose: 'walk', beard: true }), type: 'floor', pos: [1.0, 0, -6.6], rot: -0.4, r: 0.4, snapR: 0.9 },
+    H('右の家（3）', () => housePiece(...rightAt(9.4), RY, { W: 4.8, D: 5.5, floors: [3.6, 3.1], cols: 2, wall: W.rose, seed: 907, ground: 'door', doorCol: 1, pipe: 'L' })),
+    H('右の家（2）', () => housePiece(...rightAt(4.9), RY, { W: 4.4, D: 5.5, floors: [3.6, 3.0], cols: 2, wall: W.grey, seed: 906, ground: 'shop', doorCol: 1, chimneys: 1 })),
+    H('右の家（1）', () => housePiece(...rightAt(0), RY, { W: 4.8, D: 5.5, floors: [3.7, 3.1, 2.8], cols: 2, wall: W.ochre, seed: 905, ground: 'door', doorCol: 0, side: 'L', pipe: 'R' })),
+    H('奥の高い家', () => housePiece(-1.6, -20.5, 0, { W: 6.6, D: 6.5, floors: [3.8, 3.2, 3.0, 2.7], cols: 3, wall: W.cream, seed: 904, ground: 'shop', doorCol: 2, shopCols: [0], quoins: true, chimneys: 2, side: 'R', pipe: 'R' }), { r: 3.6 }),
+    H('ピンクの家', () => housePiece(-17.6, -12.4, 0.06, { W: 6.0, D: 6.5, floors: [3.6, 3.1], cols: 2, wall: W.rose, seed: 903, ground: 'door', doorCol: 0, chimneys: 1, pipe: 'R' })),
+    H('日よけの店', () => housePiece(-11.4, -11.15, 0, { W: 6.4, D: 6.5, floors: [3.8, 3.2], cols: 3, wall: W.venissac, seed: 902, ground: 'shop', doorCol: 1, shopCols: [0, 2], chimneys: 1 }, (K) => { shopAwning(K, 6.4); K.geo(new THREE.PlaneGeometry(4.6, 0.42), signBoard('RESTAURANT', 4.6), 3.2, 3.48, 0.09); })),
+    H('黄色い家', () => housePiece(-5.0, -11.0, 0, { W: 6.6, D: 7.5, floors: [3.8, 3.3], cols: 3, wall: W.yellow, shutter: M.green, doorMat: M.greenDoor, seed: 901, ground: 'door', doorCol: 1, bars: false, gshut: true, side: 'R', chimneys: 2, pipe: 'L', pitch: 0.28 })),
     { name: '右の人々', make: () => {
       const g = new THREE.Group();
       const a = personFigure(['#4a3a4a', '#2e2a30'], 1.62, { skirt: true, bonnet: '#ece6d8', apron: '#d8d0bc' }); g.add(a);
@@ -1050,6 +1046,11 @@ export async function buildWorldYellowHouse(renderer) {
       const d = personFigure(['#3e5a82', '#4a4640'], 1.72, { hat: '#2a2622', pose: 'walk' }); d.position.set(2.2, 0, -0.9); d.rotation.y = 0.6; g.add(d); // 青い仕事着の男
       return g;
     }, type: 'floor', pos: [7.4, 0, -8.0], rot: -0.25, r: 1.3, snapR: 1.2 },
+    { name: '道ゆく男', make: () => personFigure(['#3c3a38', '#2e2c2a'], 1.74, { hat: '#1c1c1e', pose: 'walk', beard: true }), type: 'floor', pos: [1.0, 0, -6.6], rot: -0.4, r: 0.4, snapR: 0.9 },
+    { name: '右の砂山', make: () => sandPile(0.7, 582, pipes), type: 'floor', pos: [5.6, 0, -5.4], rot: -0.3, r: 1.8, snapR: 1.2 },
+    { name: '左の砂山', make: () => sandPile(1.0, 581, shovel), type: 'floor', pos: [-2.4, 0, -3.4], rot: 0.4, r: 2.4, snapR: 1.2 },
+    { name: '街灯', make: () => makeLamp(), type: 'floor', pos: [-7.4, 0, -5.2], rot: 0, r: 0.4, snapR: 1.0 },
+    { name: '左の木', make: () => planeTree(), type: 'floor', pos: [-6.6, 0, 0.8], rot: 0, r: 1.6, snapR: 1.4 },
   ];
   const pieces = makePieces(root, defs, () => {});
   THREE.ColorManagement.enabled = cm;

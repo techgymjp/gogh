@@ -406,7 +406,10 @@ function placeLevel(data, meta) {
   }
   const pickables = () => pieces.filter((p) => !p.locked && p.group.visible).flatMap((p) => { const a = []; p.group.traverse((m) => (m.isMesh || m.isSprite) && a.push(m)); return a; });
 
-  function blockers(p) { return p.after.filter((q) => !q.locked); }
+  // 置く順番（奥から・支えから）の決まりはなくした。どのピースも、正しい場所の近くに来ればはまる
+  function blockers() { return []; }
+  const SNAP = 1.6; // はまりやすさ（各ピースの snapR に掛ける）
+  const snapOf = (p) => (p.snapR ?? 0.3) * SNAP;
   let orderToastAt = 0;
   function check(p) {
     if (p.locked) return true;
@@ -414,9 +417,9 @@ function placeLevel(data, meta) {
     let ok = false, near = false;
     if (p.type !== 'wall') {
       const d = Math.hypot(g.position.x - p.home.pos.x, g.position.z - p.home.pos.z);
-      ok = near = d < (p.snapR ?? 0.32);
+      ok = near = d < snapOf(p);
     } else {
-      ok = near = p.wall === p.home.wall && g.position.distanceTo(p.home.pos) < 0.28;
+      ok = near = p.wall === p.home.wall && g.position.distanceTo(p.home.pos) < 0.28 * SNAP;
     }
     if (near && blockers(p).length) {
       // 奥にあるものが先。手前のものはまだはまらない
@@ -575,7 +578,8 @@ function placeLevel(data, meta) {
         const along = v.dot(dir);
         const lineDist = v.clone().addScaledVector(dir, -along).length();
         const was = drag.magnet;
-        drag.magnet = along > 0 && lineDist < (p.snapR ?? 0.3) * (was ? 1.4 : 1.1);
+        // 視線が正しい場所の近くを通るか、ピースそのものが正しい場所の近くにあれば吸い付く
+        drag.magnet = (along > 0 && lineDist < snapOf(p) * (was ? 1.3 : 1.0)) || pos.distanceTo(p.home.pos) < snapOf(p) * 1.5;
         if (drag.magnet) {
           drag.goal.copy(p.home.pos); // 正しい場所へ吸い付く
           if (!was) { setTargetColor(blockers(p).length ? 0xff4a3a : 0x46e07a); sfx.rot(); }
@@ -619,7 +623,14 @@ function placeLevel(data, meta) {
         p.snapFrom = from;
         return;
       }
-      if (mag) sfx.near(); // 先に置くべきピースはオレンジに光るので、文字の説明は出さない
+      // 吸い付いていなくても、正しい場所のすぐ近くで離したらはめる
+      if (p.group.position.distanceTo(p.home.pos) < snapOf(p) * 1.5) {
+        const from = p.group.position.clone();
+        p.group.position.copy(p.home.pos);
+        check(p);
+        p.snapFrom = from;
+        return;
+      }
       // 置ける面（地面・天板）のカーソルの下に置く。範囲の外なら元の場所へ戻す
       const r2 = pointerRay(e).ray;
       const tp = r2.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -p.rest.pos.y), new THREE.Vector3());
@@ -627,10 +638,10 @@ function placeLevel(data, meta) {
       let to = p.rest.pos.clone();
       if (tp) {
         const hw = B.hwAt ? B.hwAt(-tp.z) * 0.95 : Infinity;
-        if (tp.x > Math.max(B.x0, -hw) && tp.x < Math.min(B.x1, hw) && tp.z > B.z0 && tp.z < B.z1 && Math.hypot(tp.x - p.home.pos.x, tp.z - p.home.pos.z) > (p.snapR ?? 0.3) * 1.5) to = new THREE.Vector3(tp.x, p.rest.pos.y, tp.z);
+        if (tp.x > Math.max(B.x0, -hw) && tp.x < Math.min(B.x1, hw) && tp.z > B.z0 && tp.z < B.z1 && Math.hypot(tp.x - p.home.pos.x, tp.z - p.home.pos.z) > snapOf(p) * 1.5) to = new THREE.Vector3(tp.x, p.rest.pos.y, tp.z);
       }
-      if (p.lie) { // 支えがないので、また倒れる（天板に乗る高さに合わせる）
-        p.group.rotation.x = p.lie; p.group.position.copy(to); p.group.updateMatrixWorld(true);
+      if (p.lie) { // 倒れずに、立てたまま置く（底を天板の高さに合わせる）
+        p.group.rotation.x = 0; p.rest.rotX = 0; p.group.position.copy(to); p.group.updateMatrixWorld(true);
         to.y += p.lieY - new THREE.Box3().setFromObject(p.group).min.y;
       }
       p.recall = { from: p.group.position.clone(), to, t: 0 };
