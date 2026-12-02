@@ -13,7 +13,7 @@ window.Ads = (() => {
       },
       // 本番の広告ユニット(AdMob の Android アプリ「ゴッホの世界」)。空の種類は本番ビルドで出さない
       production: {
-        interstitial: '',
+        interstitial: 'ca-app-pub-6411535997477460/5527000593',
         rewarded: '',
         banner: 'ca-app-pub-6411535997477460/7208407067',
       },
