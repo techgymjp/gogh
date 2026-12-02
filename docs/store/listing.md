@@ -1,13 +1,13 @@
 # Google Play ストア掲載情報（下書き）
 
-Play Console の「ストアの掲載情報」に貼り付けて使います。既定の言語を日本語にし、「翻訳を管理」から英語（en-US）を追加してください。
-英語版は `listing-en.txt` にもまとめています。
+Play Console の「ストアの掲載情報」に貼り付けて使います。既定の言語を日本語にし、「翻訳を管理」から英語（en-US）とオランダ語（nl-NL）を追加してください。
+英語版は `listing-en.txt`、オランダ語版は `listing-nl.txt` にまとめています。
 
 - パッケージ名: `jp.techgym.gogh`
 - カテゴリ: ゲーム ＞ パズル
 - タグの候補: パズル、アート、3D、一人用、オフライン
 - プライバシーポリシー: 日本語 https://techgym.jp/privacy-policy/ ・英語 https://techgym.jp/privacy-policy-en/
-- 画像: `icon-512.png`（アイコン）、`feature-graphic.png` / `feature-graphic-en.png`（フィーチャーグラフィック 1024×500）、`ja-1〜5.png` / `en-1〜5.png`（スマホのスクリーンショット 1080×1920、縦）
+- 画像: `icon-512.png`（アイコン）、`feature-graphic.png` / `feature-graphic-en.png` / `feature-graphic-nl.png`（フィーチャーグラフィック 1024×500）、`ja-1〜5.png` / `en-1〜5.png` / `nl-1〜5.png`（スマホのスクリーンショット 1080×1920、縦）
 
 ## ASO（検索されやすさ）の考え方
 
