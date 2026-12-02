@@ -213,8 +213,10 @@ function setThumb(key, cv) {
 }
 const thumbs = {};
 async function loadPlace(meta) {
-  if (cache[meta.key]) return cache[meta.key];
+  if (cache[meta.key]) { showLoading(false); return cache[meta.key]; }
   showLoading(true, t('loadingPaint', { t: ttitle(meta) }));
+  // 読み込み画面を先に描いてから、重い組み立てに入る
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
   let data;
   if (meta.type === 'world') {
     data = await WORLDS[meta.key](renderer);
@@ -889,8 +891,14 @@ function renderGallery() {
 
 async function start(key) {
   sound.unlock(); // 音はページを開いたときに準備済み。ここで鳴らせる状態にする
-  // この絵の曲がまだ録音中なら少しだけ待つ（長くかかるときは先に始め、曲はできしだいフェードインする）
+  // すぐに読み込み画面へ切り替える（前の結果画面やギャラリーを出したまま待たせない）
+  $('win').classList.add('hidden');
+  $('menu').classList.add('hidden');
+  $('hud').classList.add('hidden');
+  syncBanner();
   const meta0 = LEVELS.find((m) => m.key === key);
+  showLoading(true, t('loadingPaint', { t: ttitle(meta0) }));
+  // この絵の曲がまだ録音中なら少しだけ待つ（長くかかるときは先に始め、曲はできしだいフェードインする）
   if (sound.trackReady && !sound.buffers?.[meta0.music]) {
     showLoading(true, t('loadingSound'));
     await Promise.race([sound.need(meta0.music), new Promise((r) => setTimeout(r, 1500))]);

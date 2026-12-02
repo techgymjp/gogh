@@ -47,7 +47,10 @@ class Sound {
     if (this.ctx) return;
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
-    const c = (this.ctx = new AC());
+    // 再生用のバッファを大きめにとる（スマホで 3D の読み込みなどが重いときも、音が途切れにくい）
+    let c;
+    try { c = new AC({ latencyHint: 'playback' }); } catch { c = new AC(); }
+    this.ctx = c;
     this.master = c.createGain(); this.master.gain.value = this.muted ? 0 : 0.85;
     const comp = c.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 3;
     this.master.connect(comp).connect(c.destination);
