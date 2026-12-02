@@ -12,7 +12,7 @@ export const LEVELS = [
   { key: 'auvers', type: 'world', pieces: 12, title: 'オーヴェルの教会', year: 1890, size: [94, 74], museum: 'オルセー美術館（パリ）', music: 'day',
     real: { files: ['Vincent_van_Gogh_-_The_Church_in_Auvers-sur-Oise,_View_from_the_Chevet_-_Google_Art_Project.jpg'], search: 'Van Gogh Church at Auvers 1890' } },
   { key: 'cypresses', type: 'world', pieces: 14, title: '糸杉のある麦畑', year: 1889, size: [73, 93.4], museum: 'メトロポリタン美術館（ニューヨーク）', music: 'day',
-    real: { files: ['Wheat-Field-with-Cypresses-(1889)-Vincent-van-Gogh-Met.jpg', 'Wheat_Field_with_Cypresses_MET_DT1567.jpg'], search: 'Van Gogh Wheat Field with Cypresses 1889 Metropolitan' } },
+    real: { urls: ['https://images.metmuseum.org/CRDImages/ep/web-large/DT1567.jpg'], files: ['Wheat_Field_with_Cypresses_MET_DT1567.jpg', 'Wheat-Field-with-Cypresses-(1889)-Vincent-van-Gogh-Met.jpg'], search: 'Van Gogh Wheat Field with Cypresses 1889 Metropolitan' } },
   { key: 'rhone', type: 'world', pieces: 12, title: 'ローヌ川の星月夜', year: 1888, size: [72.5, 92], museum: 'オルセー美術館（パリ）', music: 'night',
     real: { files: ['Starry_Night_Over_the_Rhone.jpg'], search: 'Van Gogh Starry Night Over the Rhone' } },
   { key: 'cafeterrace', type: 'world', pieces: 15, title: '夜のカフェテラス', year: 1888, size: [80.7, 65.3], museum: 'クレラー＝ミュラー美術館（オッテルロー）', music: 'night',

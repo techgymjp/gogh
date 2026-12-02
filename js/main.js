@@ -98,6 +98,7 @@ async function realUrls(meta) {
   // 1) リポジトリに置いた正解画像（assets/real/<key>.jpg|png）が最優先
   const out = [`assets/real/${meta.key}.jpg`, `assets/real/${meta.key}.png`];
   const r = meta.real;
+  out.push(...(r.urls ?? [])); // 美術館が公開している画像の直接の URL
   if (r.aic) {
     try {
       const j = await (await fetch(`https://api.artic.edu/api/v1/artworks/${r.aic}?fields=image_id`)).json();
@@ -121,7 +122,8 @@ function loadReal(name) {
   const meta = LEVELS.find((l) => l.key === name);
   realCache[name] ??= (async () => {
     for (const url of await realUrls(meta)) {
-      const ok = await new Promise((res) => { const im = new Image(); im.referrerPolicy = 'no-referrer'; im.onload = () => res(true); im.onerror = () => res(false); im.src = url; });
+      // 返事のない候補で止まらないよう、10 秒で次の候補へ
+      const ok = await new Promise((res) => { const im = new Image(); im.referrerPolicy = 'no-referrer'; im.onload = () => res(true); im.onerror = () => res(false); setTimeout(() => res(false), 10000); im.src = url; });
       if (ok) return url;
     }
     delete realCache[name];
