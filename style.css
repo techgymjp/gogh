@@ -238,3 +238,15 @@ body.app #pause { padding-bottom: 66px; }
   .cheat-btns { margin-top: 6px; }
   .cheat-btns .btn { padding: 6px 12px; font-size: 12px; }
 }
+
+/* web-only:start */
+/* Web 版だけ：Google Play へのリンク（アプリ用のビルドでは取り除く） */
+.store-link { display: inline-flex; align-items: center; gap: 10px; margin-top: 16px; padding: 7px 16px 7px 12px; border-radius: 10px;
+  border: 1px solid rgba(255,255,255,.55); background: rgba(0,0,0,.6); color: #fff; text-decoration: none; line-height: 1.15; font-family: sans-serif; }
+.store-link:hover { border-color: var(--gold); }
+.store-link .gp { color: #34d17a; font-size: 20px; width: 20px; text-align: center; }
+.store-link small { display: block; font-size: 10px; opacity: .85; }
+.store-link b { font-size: 15px; }
+.store-link.small { margin-top: 10px; padding: 5px 12px 5px 10px; }
+.store-link.small b { font-size: 13px; }
+/* web-only:end */

@@ -70,6 +70,10 @@ const UI = {
   pausedNote: { ja: '進み具合は保存されています。アプリを閉じても、続きから遊べます。', en: 'Your progress is saved. You can close the app and continue later.', nl: 'Je voortgang is opgeslagen. Je kunt de app sluiten en later verdergaan.' },
   resume: { ja: '再開する', en: 'Resume', nl: 'Hervatten' },
   resumed: { ja: '続きから再開します（{n} / {total}）', en: 'Continuing where you left off ({n} / {total})', nl: 'Verder waar je was gebleven ({n} / {total})' },
+  // web-only:start
+  storeGet: { ja: 'Android アプリ', en: 'GET IT ON', nl: 'ONTDEK HET OP' },
+  storeName: { ja: 'Google Play でダウンロード', en: 'Google Play', nl: 'Google Play' },
+  // web-only:end
   copied: { ja: 'リンクをコピーしました', en: 'Link copied', nl: 'Link gekopieerd' },
   shareText: { ja: 'ゴッホの《{t}》を3Dの世界から復元しました！', en: 'I restored Van Gogh\'s "{t}" from a 3D world!', nl: 'Ik heb Van Goghs "{t}" uit een 3D-wereld hersteld!' },
   again: { ja: 'もう一度', en: 'Play again', nl: 'Opnieuw' },
