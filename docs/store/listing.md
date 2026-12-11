@@ -1,13 +1,13 @@
 # Google Play ストア掲載情報（下書き）
 
-Play Console の「ストアの掲載情報」に貼り付けて使います。既定の言語を日本語にし、「翻訳を管理」から英語（en-US）とオランダ語（nl-NL）を追加してください。
-英語版は `listing-en.txt`、オランダ語版は `listing-nl.txt` にまとめています。
+Play Console の「ストアの掲載情報」に貼り付けて使います。既定の言語を日本語にし、「翻訳を管理」から英語（en-US）・オランダ語（nl-NL）・フランス語（fr-FR）を追加してください。
+英語版は `listing-en.txt`、オランダ語版は `listing-nl.txt`、フランス語版は `listing-fr.txt` にまとめています。
 
 - パッケージ名: `jp.techgym.gogh`
 - カテゴリ: ゲーム ＞ パズル
 - タグの候補: パズル、アート、3D、一人用、オフライン
 - プライバシーポリシー: 日本語 https://techgym.jp/privacy-policy/ ・英語 https://techgym.jp/privacy-policy-en/
-- 画像: `icon-512.png`（アイコン）、`feature-graphic.png` / `feature-graphic-en.png` / `feature-graphic-nl.png`（フィーチャーグラフィック 1024×500）、`ja-1〜5.png` / `en-1〜5.png` / `nl-1〜5.png`（スマホのスクリーンショット 1080×1920、縦）
+- 画像: `icon-512.png`（アイコン）、`feature-graphic.png` / `feature-graphic-en.png` / `feature-graphic-nl.png` / `feature-graphic-fr.png`（フィーチャーグラフィック 1024×500）、`ja-1〜5.png` / `en-1〜5.png` / `nl-1〜5.png` / `fr-1〜5.png`（スマホのスクリーンショット 1080×1920、縦）
 
 ## ASO（検索されやすさ）の考え方
 
@@ -68,7 +68,7 @@ Play Console の「ストアの掲載情報」に貼り付けて使います。�
 ・制限時間なし。途中でやめても、次に開けば続きから
 ・プロヴァンスのミュゼットを思わせるオリジナルBGM、小鳥のさえずりや夜のふくろうの環境音
 ・オフラインで遊べます（本物の絵の画像もアプリに入っています）
-・日本語・英語・オランダ語に対応
+・日本語・英語・オランダ語・フランス語に対応
 
 ■ こんな人に
 ・ゴッホや美術館、名画が好きな人

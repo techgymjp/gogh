@@ -1,0 +1,47 @@
+Google Play – Français (fr-FR)
+À ajouter dans Play Console via « Gérer les traductions » → Français.
+
+Nom de l'application (30 caractères max., 29)
+Le monde de Van Gogh : puzzle
+
+Description courte (80 caractères max., 79)
+La Nuit étoilée et Les Tournesols en 3D : restaurez chaque tableau de Van Gogh.
+
+Description complète
+Et si les lieux peints par Van Gogh existaient vraiment ?
+Les Tournesols, La Nuit étoilée, Terrasse du café le soir et sept autres chefs-d'œuvre sont reconstruits comme de vrais lieux en 3D, jusqu'aux rues et aux chambres des années 1880.
+Maisons, meubles et personnages sont éparpillés. Remettez chaque pièce à sa place : vu depuis l'œil du peintre, le paysage redevient le célèbre tableau. Un puzzle d'art en 3D pour les amateurs d'art comme pour les amateurs de puzzles.
+
+COMMENT JOUER
+- Saisissez une pièce et portez-la jusqu'à sa place. Approchez-la et elle s'emboîte.
+- Aucun ordre imposé : commencez par la pièce de votre choix.
+- Déplacez-vous avec deux doigts et regardez depuis la rivière, l'autre rive ou le fond de la chambre.
+- Touchez « Œil du peintre » pour voir la scène depuis l'endroit où Van Gogh a posé son chevalet.
+- Bloqué ? « Indice » vous montre la pièce et sa place.
+- Toujours bloqué ? « Tricher » montre le vrai tableau pendant 3 secondes.
+
+10 CHEFS-D'ŒUVRE (à débloquer un par un, de débutant à maître)
+1. Les Tournesols (1889)
+2. Le Pont de Langlois à Arles (1888)
+3. La Maison jaune (1888)
+4. L'Église d'Auvers-sur-Oise (1890)
+5. Champ de blé avec cyprès (1889)
+6. La Nuit étoilée sur le Rhône (1888)
+7. Terrasse du café le soir (1888)
+8. Le Café de nuit (1888)
+9. La Chambre à coucher (1889)
+10. La Nuit étoilée (1889)
+
+PROMENEZ-VOUS DANS ARLES EN 1888
+- Un pont-levis en bois et ses lavandières, des becs de gaz qui se reflètent dans le Rhône, une terrasse de café sous les étoiles
+- Un café de nuit avec son billard, une chambre aux tomettes hexagonales, des cyprès et des champs de blé, le village et l'église de Saint-Rémy
+- Des lieux réalistes plutôt qu'une copie des coups de pinceau : comparez-les aux tableaux et découvrez ce que Van Gogh a choisi de mettre en valeur
+
+JOUEZ À VOTRE RYTHME
+- Pas de limite de temps. Arrêtez quand vous voulez et reprenez là où vous en étiez.
+- Musique originale inspirée de la musette provençale, chants d'oiseaux le jour et chouettes la nuit
+- Jouable hors ligne (les vrais tableaux sont inclus dans l'application)
+- Français, anglais, néerlandais et japonais
+
+Les images des tableaux sont dans le domaine public. Les décors en 3D, les personnages et la musique ont été créés pour ce jeu.
+Contient des annonces.
