@@ -212,12 +212,12 @@ export function scatterFloor(pieces, seed, room) {
       if (!near.length) continue;
       ray.set(new THREE.Vector3(x, top, z), down); ray.far = top - (v.y + tol);
       if (ray.intersectObjects(near.map((b) => b.mesh), false).length) return true;
-      // 先に散らしたピースの上にも置かない
-      if (placedGroups.length && ray.intersectObjects(placedGroups, true).length) return true;
+      // 先に散らしたピースの上にも置かない（光のスプライトなどメッシュ以外は調べない）
+      if (placedMeshes.length && ray.intersectObjects(placedMeshes, false).length) return true;
     }
     return false;
   };
-  const placedGroups = [];
+  const placedMeshes = [];
   for (const p of pieces) {
     if (p.type === 'wall') continue;
     p.locked = false;
@@ -236,12 +236,16 @@ export function scatterFloor(pieces, seed, room) {
       const gap = Math.min(room.gap ?? 0.7, 0.25);
       if (relax && placed.some((q) => Math.hypot(q.v.x - v.x, q.v.z - v.z) < (q.rad + me.rad) * relax + gap)) continue;
       fallback ??= v;
-      if (!p.lie) { if (checks++ >= 80) break; if (occupied(p, v)) continue; } // 家具や建物の中には置かない
+      if (!p.lie) { // 家具や建物の中には置かない（確認できなかったときは、そのまま置く）
+        if (checks++ >= 80) break;
+        let busy = false; try { busy = occupied(p, v); } catch (e) { console.warn('scatter check skipped', e); }
+        if (busy) continue;
+      }
       best = v;
     }
     best ??= fallback ?? new THREE.Vector3(0, p.scatterY ?? p.home.pos.y, room.zMax);
     placed.push({ v: best, rad: me.rad });
-    placedGroups.push(p.group);
+    p.group.traverse((o) => { if (o.isMesh && !o.isInstancedMesh) placedMeshes.push(o); });
     p.group.position.copy(best);
     p.group.rotation.order = 'YXZ';
     const yaw = p.lie && room.lieZ ? (R() - 0.5) * 1.6 : p.home.rot + ((2 + ((R() * 9) | 0)) * (R() < 0.5 ? -1 : 1) * Math.PI) / 12;
