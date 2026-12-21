@@ -29,9 +29,11 @@ if (APP) {
     '.css': /[ \t]*\/\* web-only:start \*\/[\s\S]*?\/\* web-only:end \*\/[ \t]*\n?/g,
   };
   // 取り除き忘れがあればビルドを止める
-  const banned = [/play\.google\.com/i, /apps\.apple\.com/i, /web-only/, /__gogh/, /twitter\.com\/intent/, /sharer\.php/, /lineit/];
+  const banned = [/play\.google\.com/i, /apps\.apple\.com/i, /web-only/, /__gogh/, /twitter\.com\/intent/, /sharer\.php/, /lineit/, /storeGet|storeName/];
   const problems = [];
-  const files = ['index.html', 'style.css', ...fs.readdirSync(path.join(out, 'js')).map((f) => `js/${f}`)];
+  // js/ の下（言語ファイルの js/lang/ も）をすべて調べる
+  const walk = (dir) => fs.readdirSync(path.join(out, dir), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(`${dir}/${e.name}`) : [`${dir}/${e.name}`]));
+  const files = ['index.html', 'style.css', ...walk('js')];
   for (const name of files) {
     const file = path.join(out, name), re = strip[path.extname(name)];
     if (!re) continue;

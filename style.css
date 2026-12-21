@@ -250,3 +250,20 @@ body.app #pause { padding-bottom: 66px; }
 .store-link.small { margin-top: 10px; padding: 5px 12px 5px 10px; }
 .store-link.small b { font-size: 13px; }
 /* web-only:end */
+
+/* 言語の選択リスト（16 言語） */
+.lang-select { font: inherit; font-size: 14px; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 999px;
+  padding: 7px 30px 7px 14px; appearance: none; -webkit-appearance: none; cursor: pointer;
+  background-image: linear-gradient(45deg, transparent 50%, var(--gold) 50%), linear-gradient(135deg, var(--gold) 50%, transparent 50%);
+  background-position: calc(100% - 16px) 50%, calc(100% - 11px) 50%; background-size: 5px 5px; background-repeat: no-repeat; }
+.lang-select option { color: #111; }
+[dir="rtl"] .lang-select { padding: 7px 14px 7px 30px; background-position: 16px 50%, 11px 50%; }
+/* 右から左の言語：左右を入れ替える所 */
+[dir="rtl"] .langs { justify-content: flex-start; }
+[dir="rtl"] .mute { left: auto; right: 16px; }
+
+/* 狭い縦画面：ボタン列が入りきらない言語では 2 段に折り返す（画面の外に出さない） */
+@media (max-width: 640px) {
+  .hud-btns { flex-wrap: wrap; }
+  .hud-btns .btn { min-width: 0; }
+}

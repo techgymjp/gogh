@@ -436,7 +436,7 @@ function placeLevel(data, meta) {
       chips.appendChild(c);
     }
     const done = pieces.filter((p) => p.locked).length;
-    $('hud-name').textContent = `${meta.no}. ${ttitle(meta)}　${done} / ${pieces.length}`;
+    $('hud-name').textContent = `${meta.no}. ${ttitle(meta)}　\u2066${done} / ${pieces.length}\u2069`; // 数字は右から左の言語でも左から右に並べる
   }
   /** 名札をタップ：隠れて見えないピースでも、目の前（置ける面の上）に呼び出す */
   function recall(p) {
@@ -1108,12 +1108,12 @@ function applyLang() {
   document.querySelectorAll('[data-i18n]').forEach((el) => { el.innerHTML = t(el.dataset.i18n); });
   document.querySelectorAll('[data-i18n-title]').forEach((el) => { el.title = t(el.dataset.i18nTitle); });
   document.querySelectorAll('[data-i18n-aria]').forEach((el) => { el.setAttribute('aria-label', t(el.dataset.i18nAria)); });
+  // 言語は多いので、選択リストで切り替える
   const box = $('langs'); box.innerHTML = '';
-  for (const [code, label] of LANGS) {
-    const b = document.createElement('button'); b.className = 'btn' + (code === getLang() ? ' on' : ''); b.textContent = label;
-    b.onclick = () => { setLang(code); applyLang(); sound.sfx('click'); };
-    box.appendChild(b);
-  }
+  const sel = document.createElement('select'); sel.className = 'lang-select'; sel.setAttribute('aria-label', 'Language');
+  for (const [code, label] of LANGS) { const o = document.createElement('option'); o.value = code; o.textContent = label; o.selected = code === getLang(); sel.appendChild(o); }
+  sel.onchange = () => { setLang(sel.value); applyLang(); sound.sfx('click'); };
+  box.appendChild(sel);
   if (Orient) {
     const r = document.createElement('button'); r.id = 'btn-rotate'; r.className = 'btn';
     r.onclick = () => { toggleOrient(); sound.sfx('click'); };
@@ -1165,11 +1165,15 @@ renderer.setAnimationLoop(() => {
   const t = clock.elapsedTime;
   stepTween(dt);
   if (controls.enabled && !tween) controls.update();
-  level?.update?.(dt, t);
+  let hold = false;
+  // web-only:start
+  hold = !!window.__goghHold; // 撮影用：場面を止めたまま描く
+  // web-only:end
+  if (!hold) level?.update?.(dt, t);
   renderer.render(scene, view);
 });
 
 // web-only:start
 // デバッグ・テスト用
-window.__gogh = { start, get level() { return level; }, get moving() { return !!tween; }, view, controls, THREE };
+window.__gogh = { start, get level() { return level; }, get moving() { return !!tween; }, view, controls, THREE, setLang: (l) => { setLang(l); applyLang(); }, t, ttitle, tq };
 // web-only:end

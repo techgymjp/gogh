@@ -1,0 +1,6 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <!-- この言語の端末で、ホーム画面に出るアプリ名 -->
+    <string name="app_name">Van Gogh Dünyası</string>
+    <string name="title_activity_main">Van Gogh Dünyası</string>
+</resources>
