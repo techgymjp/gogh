@@ -1003,13 +1003,17 @@ $('btn-pause').onclick = pauseGame;
 $('pause-resume').onclick = resumeGame;
 $('pause-menu').onclick = backToMenu;
 
-const SHARE_URL = 'https://techgym.jp/column/claude-code-game-gogh/';
+// 共有するのは Web 版のゲーム（GitHub Pages）。共有文にはどの言語でも #techgym を付ける
+const SHARE_URL = 'https://techgymjp.github.io/gogh/';
+const SHARE_TAG = 'techgym';
 let shareText = '';
 function setupShare(meta) {
-  shareText = t('shareText', { t: ttitle(meta) }) + (cheats ? t('shareCheats', { n: cheats }) : '');
+  const base = t('shareText', { t: ttitle(meta) }) + (cheats ? t('shareCheats', { n: cheats }) : '');
+  shareText = `${base} #${SHARE_TAG}`;
   // web-only:start
+  // X はハッシュタグを hashtags に渡す（本文には付けないので二重にならない）
   const u = encodeURIComponent(SHARE_URL), tx = encodeURIComponent(shareText);
-  $('share-x').href = `https://twitter.com/intent/tweet?text=${tx}&url=${u}&hashtags=${encodeURIComponent('ゴッホ,ClaudeCode')}`;
+  $('share-x').href = `https://twitter.com/intent/tweet?text=${encodeURIComponent(base)}&url=${u}&hashtags=${encodeURIComponent(`ゴッホ,ClaudeCode,${SHARE_TAG}`)}`;
   $('share-fb').href = `https://www.facebook.com/sharer/sharer.php?u=${u}`;
   $('share-line').href = `https://social-plugins.line.me/lineit/share?url=${u}&text=${tx}`;
   // web-only:end
@@ -1175,5 +1179,5 @@ renderer.setAnimationLoop(() => {
 
 // web-only:start
 // デバッグ・テスト用
-window.__gogh = { start, get level() { return level; }, get moving() { return !!tween; }, view, controls, THREE, setLang: (l) => { setLang(l); applyLang(); }, t, ttitle, tq };
+window.__gogh = { start, get level() { return level; }, get moving() { return !!tween; }, view, controls, THREE, setLang: (l) => { setLang(l); applyLang(); }, t, ttitle, tq, setupShare };
 // web-only:end
